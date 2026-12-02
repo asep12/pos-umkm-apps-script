@@ -7,10 +7,11 @@ function muatAwal(token) {
     const admin = sesi.r === ROLE.ADMIN;
     const daftar = daftarItemCache_();
     const jual = daftar.filter(function (i) { return i.aktif && i.tipe !== 'Bahan'; });
+    const ctx = konteksPorsi_(daftar);
     return {
       toko: infoToko_(bacaPengaturan_()),
       sesi: dataSesi_(sesi),
-      items: jual.map(function (i) { return itemUntukKlien_(i, admin); }),
+      items: jual.map(function (i) { return itemUntukKlien_(i, admin, ctx); }),
       kategori: kategoriUnik_(daftar),
       // Badge di menu Stok (Admin); termasuk Bahan yang tidak tampil di kasir.
       jumlahMenipis: admin ? daftar.filter(stokMenipis_).length : 0,
@@ -23,6 +24,7 @@ function listItem(token, filter) {
   return jalankan_(token, ROLE.KASIR, function (sesi) {
     const admin = sesi.r === ROLE.ADMIN;
     const f = filter || {};
+    const ctx = konteksPorsi_(daftarItemCache_());
     const q = String(f.q || '').trim().toLowerCase();
     const hasil = daftarItemCache_().filter(function (i) {
       if (!admin && !i.aktif) return false;
@@ -33,7 +35,7 @@ function listItem(token, filter) {
       if (q && (i.nama + ' ' + i.kode + ' ' + i.id).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
-    return hasil.map(function (i) { return itemUntukKlien_(i, admin); });
+    return hasil.map(function (i) { return itemUntukKlien_(i, admin, ctx); });
   });
 }
 
@@ -99,11 +101,19 @@ function daftarItemCache_() {
   return denganCache_('item', function () { return bacaItem_().daftar; });
 }
 
-function itemUntukKlien_(i, admin) {
+/** Peta item + resep untuk menghitung porsiTersedia (stok dari cache 'item', selalu searah stok terbaru). */
+function konteksPorsi_(daftar) {
+  const peta = {};
+  daftar.forEach(function (i) { peta[i.id] = i; });
+  return { peta: peta, resep: petaResepCache_() };
+}
+
+function itemUntukKlien_(i, admin, ctx) {
   const o = {
     id: i.id, kode: i.kode, nama: i.nama, tipe: i.tipe, kategori: i.kategori, satuan: i.satuan,
     hargaJual: i.hargaJual, stok: i.stok, stokMin: i.stokMin, lacak: i.lacak, aktif: i.aktif, foto: i.foto,
     golongan: i.golongan || '', menipis: stokMenipis_(i),
+    porsiTersedia: ctx && i.tipe === 'Menu' && i.lacak ? porsiTersedia_(ctx.resep[i.id], ctx.peta) : null,
   };
   // Harga beli & margin adalah data bisnis; kasir tidak perlu melihatnya.
   if (admin) {

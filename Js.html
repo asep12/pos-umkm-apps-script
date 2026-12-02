@@ -803,6 +803,8 @@
   }
 
   function dilacakLangsung(p) { return p.lacak && p.tipe === 'Barang'; }
+  /** Menu berresep yang dilacak: porsiTersedia (angka) dari server; null bila tidak berlaku. */
+  function berporsi(p) { return p.tipe === 'Menu' && p.lacak && typeof p.porsiTersedia === 'number'; }
 
   function renderProduk() {
     const daftar = produkTersaring();
@@ -819,9 +821,14 @@
         if (p.stok <= 0) stok = h('span', { class: 'stok-produk habis', text: 'Habis' });
         else stok = h('span', { class: 'stok-produk' + (p.menipis ? ' menipis' : ''), text: 'Stok ' + angka(p.stok) + ' ' + p.satuan });
       }
+      if (berporsi(p)) {
+        if (p.porsiTersedia <= 0) stok = h('span', { class: 'stok-produk habis', text: 'Habis' });
+        else stok = h('span', { class: 'stok-produk' + (p.porsiTersedia <= 5 ? ' menipis' : ''), text: 'Sisa ' + angka(p.porsiTersedia) + ' porsi' });
+      }
+      const habisPorsi = berporsi(p) && p.porsiTersedia <= 0;
       return h('button', {
         type: 'button',
-        class: 'kartu-produk' + (dilacakLangsung(p) && p.stok <= 0 && !S.toko.izinkanStokMinus ? ' habis' : ''),
+        class: 'kartu-produk' + ((dilacakLangsung(p) && p.stok <= 0) || habisPorsi ? (S.toko.izinkanStokMinus ? '' : ' habis') : ''),
         onclick: () => tambahKeKeranjang(p, 1),
       },
       gambarItem(p),
@@ -894,15 +901,22 @@
   }
 
   function stokCukup(p, qty) {
-    if (S.toko.izinkanStokMinus || !dilacakLangsung(p)) return true;
+    if (S.toko.izinkanStokMinus) return true;
+    if (berporsi(p)) return qty <= p.porsiTersedia;
+    if (!dilacakLangsung(p)) return true;
     return qty <= p.stok;
+  }
+
+  function pesanStokKurang(p) {
+    if (berporsi(p)) return 'Bahan ' + p.nama + ' tidak cukup (hanya bisa ' + angka(p.porsiTersedia) + ' porsi lagi).';
+    return 'Stok ' + p.nama + ' tidak cukup (tersisa ' + angka(p.stok) + ' ' + p.satuan + ').';
   }
 
   function tambahKeKeranjang(p, tambah) {
     const baris = S.keranjang.find((b) => b.idItem === p.id);
     const qtyBaru = bulatQty((baris ? baris.qty : 0) + tambah);
     if (!stokCukup(p, qtyBaru)) {
-      toast('Stok ' + p.nama + ' tidak cukup (tersisa ' + angka(p.stok) + ' ' + p.satuan + ').', 'galat');
+      toast(pesanStokKurang(p), 'galat');
       return;
     }
     if (baris) baris.qty = qtyBaru;
@@ -930,7 +944,7 @@
         },
       });
     } else if (p && !stokCukup(p, qty)) {
-      toast('Stok ' + p.nama + ' tidak cukup (tersisa ' + angka(p.stok) + ' ' + p.satuan + ').', 'galat');
+      toast(pesanStokKurang(p), 'galat');
     } else {
       baris.qty = qty;
     }
