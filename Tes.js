@@ -112,6 +112,13 @@ function daftarKasusTes_() {
         { id: 'ITM-0005', lama: 2550, baru: 3350 },
       ]);
     },
+    'normalisasiPorsi_ & qtyPerPorsi_': function () {
+      samaDengan_([normalisasiPorsi_(''), normalisasiPorsi_(undefined), normalisasiPorsi_('12')], [1, 1, 12]);
+      harusGalat_(function () { normalisasiPorsi_(0); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiPorsi_(1.5); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiPorsi_(501); }, 'VALIDASI');
+      samaDengan_([qtyPerPorsi_(1000, 8), qtyPerPorsi_(15, 1), qtyPerPorsi_(5, 0)], [125, 15, 5]);
+    },
     'normalisasiResep_ memvalidasi bahan': function () {
       const d = dataUjiItem_();
       samaDengan_(normalisasiResep_('ITM-0004', [{ idBahan: 'ITM-0002', qty: '15.5' }], d.peta), [{ idBahan: 'ITM-0002', qty: 15.5 }]);

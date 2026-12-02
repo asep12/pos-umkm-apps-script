@@ -8,6 +8,7 @@ const TIPE = Object.freeze(['Barang', 'Bahan', 'Menu']);
 const METODE = Object.freeze(['Tunai', 'QRIS', 'Transfer']);
 const MAKS_BARIS_KERANJANG = 200;
 const MAKS_BARIS_RESEP = 50;
+const MAKS_PORSI_RESEP = 500;
 
 // ---------- Angka ----------
 
@@ -172,6 +173,19 @@ function normalisasiResep_(idMenu, baris, petaItem) {
     if (!(qty > 0)) throw galat_('VALIDASI', 'Qty ' + bahan.nama + ' terlalu kecil.');
     return { idBahan: idBahan, qty: qty };
   });
+}
+
+/** Jumlah porsi yang dihasilkan satu resep (bilangan bulat 1–500; kosong = 1). */
+function normalisasiPorsi_(porsi) {
+  if (porsi === undefined || porsi === null || porsi === '') return 1;
+  const n = angkaBersih_(porsi, 'Jumlah porsi', { min: 1, maks: MAKS_PORSI_RESEP });
+  if (Math.floor(n) !== n) throw galat_('VALIDASI', 'Jumlah porsi harus bilangan bulat.');
+  return n;
+}
+
+/** Qty bahan untuk 1 porsi dari qty satu kali masak. Tidak dibulatkan di sini agar HPP & potong stok tetap teliti. */
+function qtyPerPorsi_(qtyMasak, porsi) {
+  return qtyMasak / (porsi > 0 ? porsi : 1);
 }
 
 // ---------- Transaksi ----------

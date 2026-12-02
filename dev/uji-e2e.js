@@ -804,6 +804,36 @@ uji('[F7] Foto item: unggah tersimpan di sheet Foto_Item, ambil (kasir), ganti, 
   sama(ok(api('ambilFotoItem', tokenSiti, [gula])), {}, 'tidak ada data');
 });
 
+uji('[F8] Resep per beberapa porsi: toko lama tanpa kolom Porsi dimigrasi, HPP & potong stok per porsi', () => {
+  // Toko lama: header Porsi belum ada -> resep lama tetap terbaca (porsi 1).
+  const sh = P.sheet('Resep');
+  const iPorsi = kolom('Resep', 'Porsi');
+  if (iPorsi >= 0) sh.getRange(1, iPorsi + 1).setValue('');
+  const item = (nama) => barisData('Item').find((x) => x[kolom('Item', 'Nama')] === nama);
+  const menu = item('Nasi Goreng')[0];
+  const beras = item('Beras (bahan)');
+  const telur = item('Telur (bahan)');
+  const hb = (r) => Number(r[kolom('Item', 'Harga Beli')]);
+  ok(api('getResep', token, menu));
+  galat(api('simpanResep', token, menu, [{ idBahan: beras[0], qty: 1000 }], 0), 'VALIDASI');
+  galat(api('simpanResep', token, menu, [{ idBahan: beras[0], qty: 1000 }], 2.5), 'VALIDASI');
+  const r = ok(api('simpanResep', token, menu, [{ idBahan: beras[0], qty: 1000 }, { idBahan: telur[0], qty: 10 }], 10));
+  pastikan(kolom('Resep', 'Porsi') >= 0, 'kolom Porsi ditambahkan otomatis');
+  sama(r.porsi, 10);
+  sama(r.hpp, Math.round(hb(beras) * 100 + hb(telur) * 1), 'HPP per porsi = biaya masak / 10');
+  sama(r.baris.map((b) => [b.qty, b.qtyPorsi]), [[1000, 100], [10, 1]], 'qty masak & per porsi');
+  const g = ok(api('getResep', token, menu));
+  sama([g.porsi, g.baris[0].qty], [10, 1000], 'terbaca ulang');
+  sama(Number(item('Nasi Goreng')[kolom('Item', 'Harga Beli')]), r.hpp, 'HPP tersimpan di item');
+  // Potong stok memakai qty per porsi (menu & bahan dilacak).
+  const butuh = JSON.parse(P.jalankan("(function () { const p = bacaItem_().peta; p['" + menu + "'].lacak = true;"
+    + " p['" + beras[0] + "'].lacak = true; p['" + telur[0] + "'].lacak = true;"
+    + " return JSON.stringify(hitungKebutuhanStok_([{ idItem: '" + menu + "', qty: 3 }], p, bacaResep_().peta)); })()"));
+  sama([butuh[beras[0]], butuh[telur[0]]], [300, 3], 'jual 3 porsi memotong stok per porsi');
+  // Tanpa argumen porsi = 1 (kompatibel dengan klien lama).
+  sama(ok(api('simpanResep', token, menu, [{ idBahan: beras[0], qty: 150 }])).porsi, 1);
+});
+
 /** Token kasir kedua (dibuat sekali) untuk uji akses lintas kasir. */
 function tokenKasirLain() {
   if (tokenKasirLain.t) return tokenKasirLain.t;

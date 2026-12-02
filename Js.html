@@ -230,6 +230,7 @@
     laporan: null,
     itemDiedit: null,
     resepEdit: [],
+    resepPorsi: 1,
     pinWajib: false,
   };
 
@@ -3125,6 +3126,10 @@
     $('#fi-foto').value = !baru && /^https:/.test(item.foto) ? item.foto : '';
     $('#fi-link-foto').open = !!$('#fi-foto').value;
     $('#fi-file-foto').value = '';
+    $('#kh-isi').value = '';
+    $('#kh-harga').value = '';
+    $('#fi-kalkulator').open = false;
+    hitungKalkulatorHarga();
     S.fotoBaru = null;
     S.fotoHapus = false;
     $('#fi-pesan').textContent = '';
@@ -3147,6 +3152,7 @@
     $('#fi-bungkus-stok-kini').hidden = baru;
     $('#fi-label-beli').textContent = tipe === 'Menu' ? 'HPP per porsi' : 'Harga beli';
     $('#fi-harga-beli').disabled = menuBerResep;
+    $('#fi-kalkulator').hidden = tipe === 'Menu';
     $('#fi-label-lacak').textContent = tipe === 'Menu' ? 'Potong stok bahan sesuai resep' : 'Lacak stok';
     $('#fi-tipe-bantu').textContent = {
       Barang: 'Dijual langsung; stok berkurang saat terjual.',
@@ -3159,6 +3165,38 @@
     $('#bagian-resep').hidden = !(resepBoleh && !baru && S.itemDiedit.tipe === 'Menu');
     $('#resep-belum').hidden = !(resepBoleh && (baru || S.itemDiedit.tipe !== 'Menu'));
   }
+
+  /** Kalkulator: harga kemasan ÷ isi kemasan = harga beli per satuan item (mis. per gram). */
+  function hitungKalkulatorHarga() {
+    const isi = parseQty($('#kh-isi').value);
+    const harga = parseUang($('#kh-harga').value);
+    const satuan = $('#fi-satuan').value.trim() || 'satuan';
+    $$('.kh-satuan').forEach((el) => { el.textContent = satuan; });
+    const ok = isi > 0 && harga > 0;
+    const per = ok ? harga / isi : 0;
+    const bulat = Math.round(per);
+    $('#kh-pakai').disabled = !ok || bulat < 1;
+    $('#kh-pakai').dataset.harga = String(bulat);
+    if (!ok) { $('#kh-hasil').textContent = ''; return; }
+    const teliti = Math.round(per * 100) / 100;
+    const desimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(teliti);
+    $('#kh-hasil').textContent = '= Rp ' + desimal + ' per ' + satuan
+      + (teliti !== bulat ? ' (disimpan ' + rupiah(bulat) + ')' : '')
+      + (bulat < 1 ? ' — terlalu kecil; pakai satuan yang lebih besar' : '');
+  }
+  ['#kh-isi', '#kh-harga'].forEach((sel) => $(sel).addEventListener('input', (e) => {
+    if (sel === '#kh-harga') { const n = parseUang(e.target.value); e.target.value = n ? angka(n) : ''; }
+    hitungKalkulatorHarga();
+  }));
+  $('#fi-satuan').addEventListener('input', hitungKalkulatorHarga);
+  $('#kh-pakai').addEventListener('click', (e) => {
+    const n = Number(e.currentTarget.dataset.harga);
+    if (!n) return;
+    $('#fi-harga-beli').value = angka(n);
+    perbaruiMargin();
+    $('#fi-kalkulator').open = false;
+    toast('Harga beli diisi ' + rupiah(n) + ' per ' + ($('#fi-satuan').value.trim() || 'satuan') + '.');
+  });
 
   function perbaruiMargin() {
     const jual = parseUang($('#fi-harga-jual').value);
@@ -3226,6 +3264,7 @@
     const n = parseUang(e.target.value);
     e.target.value = n ? angka(n) : '';
     perbaruiMargin();
+    if (!$('#bagian-resep').hidden) renderRingkasResep();
   }));
   $('#fi-satuan').addEventListener('input', perbaruiMargin);
   $('#fi-foto').addEventListener('change', perbaruiPratinjauFoto);
@@ -3314,13 +3353,19 @@
   // ---------- Resep ----------
   async function muatResep() {
     S.resepEdit = [];
+    S.resepPorsi = 1;
+    $('#resep-porsi').value = '1';
+    $('#resep-pesan').textContent = '';
     renderResep();
     const item = S.itemDiedit;
     if (!item || item.tipe !== 'Menu') return;
     try {
+      if (!S.semuaItem) await pastikanSemuaItem();
       const d = await api('getResep', item.id);
       if (S.itemDiedit !== item) return; // pengguna sudah pindah item
       S.resepEdit = d.baris.map((b) => ({ idBahan: b.idBahan, qty: b.qty }));
+      S.resepPorsi = d.porsi || 1;
+      $('#resep-porsi').value = String(S.resepPorsi);
       renderResep();
       perbaruiTampilanTipe();
     } catch (g) {
@@ -3328,62 +3373,167 @@
     }
   }
 
+  /** Calon bahan: tipe Bahan dulu (yang memang untuk resep), lalu Barang; masing-masing urut nama. */
   function calonBahan() {
-    return (S.semuaItem || []).filter((i) => i.tipe !== 'Menu' && (i.aktif || S.resepEdit.some((r) => r.idBahan === i.id)));
+    return (S.semuaItem || [])
+      .filter((i) => i.tipe !== 'Menu' && (i.aktif || S.resepEdit.some((r) => r.idBahan === i.id)))
+      .sort((a, b) => (a.tipe === 'Bahan' ? 0 : 1) - (b.tipe === 'Bahan' ? 0 : 1) || a.nama.localeCompare(b.nama, 'id'));
+  }
+  const labelBahan = (b) => b.nama + ' (' + (b.satuan || '-') + ')';
+
+  /** Cocokkan teks ketikan dengan bahan: label lengkap "Nama (satuan)" atau nama saja (tanpa beda huruf besar/kecil). */
+  function cariBahanDariTeks(teks) {
+    const t = String(teks || '').trim().toLowerCase();
+    if (!t) return null;
+    return calonBahan().find((b) => labelBahan(b).toLowerCase() === t || b.nama.toLowerCase() === t) || null;
   }
 
+  function petaItemSemua() {
+    const peta = {};
+    (S.semuaItem || []).forEach((b) => { peta[b.id] = b; });
+    return peta;
+  }
+
+  /** Render ulang daftar bahan (hanya saat tambah/hapus/muat). Ketikan memperbarui baris di tempat agar fokus tidak hilang. */
   function renderResep() {
     const bahan = calonBahan();
-    const peta = {};
-    bahan.forEach((b) => { peta[b.id] = b; });
-    const tbody = $('#baris-resep');
+    $('#daftar-bahan').replaceChildren(...bahan.map((b) => h('option', { value: labelBahan(b) })));
+    const peta = petaItemSemua();
+    const wadah = $('#baris-resep');
     if (!S.resepEdit.length) {
-      tbody.replaceChildren(h('tr', null, h('td', { class: 'bantu', text: 'Belum ada bahan. Menu tetap bisa dijual tanpa resep.' })));
+      wadah.replaceChildren(h('p', { class: 'bantu', style: 'margin:0', text: 'Belum ada bahan. Menu tetap bisa dijual tanpa resep; HPP memakai harga beli manual.' }));
     } else {
-      tbody.replaceChildren(...S.resepEdit.map((r, idx) => {
+      wadah.replaceChildren(...S.resepEdit.map((r, idx) => {
         const b = peta[r.idBahan];
-        const pilih = h('select', { 'aria-label': 'Bahan', onchange: (e) => { r.idBahan = e.target.value; renderResep(); } },
-          h('option', { value: '', text: '— pilih bahan —' }),
-          ...bahan.map((x) => h('option', { value: x.id, text: x.nama + ' (' + x.satuan + ')' })));
-        pilih.value = r.idBahan || '';
-        return h('tr', null,
-          h('td', null, pilih),
-          h('td', null, h('input', {
-            value: r.qty ? angka(r.qty) : '', inputmode: 'decimal', 'aria-label': 'Qty',
-            onchange: (e) => { r.qty = parseQty(e.target.value); renderResep(); },
-          })),
-          h('td', { class: 'satuan', text: b ? b.satuan : '' }),
-          h('td', { class: 'biaya', text: b && r.qty > 0 ? rupiah(b.hargaBeli * r.qty) : '' }),
-          h('td', null, h('button', { type: 'button', class: 'tombol teks kecil', 'aria-label': 'Hapus bahan', onclick: () => { S.resepEdit.splice(idx, 1); renderResep(); } }, ikon('tutup'))));
+        const satuan = h('span', { class: 'satuan' });
+        const biaya = h('span', { class: 'biaya' });
+        const segarkanBaris = () => {
+          const x = peta[r.idBahan];
+          satuan.textContent = x ? x.satuan : '';
+          const porsi = S.resepPorsi > 1 && x && r.qty > 0 ? h('small', { text: angka(Math.round(r.qty / S.resepPorsi * 1000) / 1000) + ' ' + x.satuan + '/porsi' }) : null;
+          biaya.replaceChildren(x && r.qty > 0 ? rupiah(x.hargaBeli * r.qty) : '—', ...(porsi ? [porsi] : []));
+        };
+        const pilih = h('input', {
+          class: 'pilih-bahan', list: 'daftar-bahan', value: b ? labelBahan(b) : '', placeholder: 'Ketik untuk cari bahan…',
+          autocomplete: 'off', 'aria-label': 'Bahan ' + (idx + 1),
+          oninput: (e) => {
+            const temu = cariBahanDariTeks(e.target.value);
+            r.idBahan = temu ? temu.id : '';
+            e.target.removeAttribute('aria-invalid');
+            segarkanBaris();
+            renderRingkasResep();
+          },
+          onchange: (e) => { const temu = cariBahanDariTeks(e.target.value); if (temu) e.target.value = labelBahan(temu); },
+        });
+        const qty = h('input', {
+          value: r.qty ? angka(r.qty) : '', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', 'aria-label': 'Jumlah bahan ' + (idx + 1),
+          oninput: (e) => { r.qty = parseQty(e.target.value); e.target.removeAttribute('aria-invalid'); segarkanBaris(); renderRingkasResep(); },
+        });
+        segarkanBaris();
+        return h('div', { class: 'kartu-bahan' }, pilih,
+          h('div', { class: 'bawah' }, qty, satuan, biaya,
+            h('button', { type: 'button', class: 'tombol teks hapus', 'aria-label': 'Hapus bahan ' + (idx + 1), onclick: () => { S.resepEdit.splice(idx, 1); renderResep(); } }, ikon('tutup'))));
       }));
     }
-    const hpp = S.resepEdit.reduce((s, r) => s + (peta[r.idBahan] && r.qty > 0 ? peta[r.idBahan].hargaBeli * r.qty : 0), 0);
-    $('#total-hpp').textContent = rupiah(hpp);
+    renderRingkasResep();
   }
+
+  /** Bulatkan saran harga ke atas: kelipatan 100 (di bawah Rp 10.000) atau 500. */
+  function saranHargaJual(hpp, targetPersen) {
+    if (!(hpp > 0) || !(targetPersen > 0 && targetPersen < 95)) return 0;
+    const mentah = hpp / (1 - targetPersen / 100);
+    const kelipatan = mentah < 10000 ? 100 : 500;
+    return Math.ceil(mentah / kelipatan) * kelipatan;
+  }
+
+  function renderRingkasResep() {
+    const peta = petaItemSemua();
+    const biayaMasak = S.resepEdit.reduce((s, r) => s + (peta[r.idBahan] && r.qty > 0 ? peta[r.idBahan].hargaBeli * r.qty : 0), 0);
+    const porsi = S.resepPorsi > 0 ? S.resepPorsi : 1;
+    const hpp = Math.round(biayaMasak / porsi);
+    const jual = parseUang($('#fi-harga-jual').value);
+    const laba = jual - hpp;
+    const baris = (dt, dd, kelas) => h('div', kelas ? { class: kelas } : null, h('dt', { text: dt }), h('dd', { text: dd }));
+    $('#ringkas-hpp').replaceChildren(...[
+      porsi > 1 ? baris('Biaya masak ' + porsi + ' porsi', rupiah(Math.round(biayaMasak))) : null,
+      baris('HPP per porsi', rupiah(hpp), 'utama'),
+      jual ? baris('Harga jual', rupiah(jual)) : null,
+      jual ? baris(laba < 0 ? 'Rugi per porsi' : 'Laba per porsi', rupiah(Math.abs(laba)), laba < 0 ? 'rugi' : null) : null,
+      jual ? baris('Margin', Math.round(laba / jual * 100) + '%', laba < 0 ? 'rugi' : null) : null,
+    ].filter(Boolean));
+    // Tanpa bahan, HPP memakai harga beli manual: ringkasan resep tidak relevan.
+    const adaBahan = S.resepEdit.some((r) => r.idBahan);
+    $('#ringkas-hpp').hidden = !adaBahan;
+    const target = parseQty($('#target-margin').value);
+    const saran = saranHargaJual(hpp, target);
+    $('#saran-harga').hidden = !(adaBahan && hpp > 0);
+    $('#pakai-saran').hidden = !saran || saran === jual;
+    $('#pakai-saran').dataset.harga = String(saran || '');
+    $('#teks-saran').replaceChildren(...(saran
+      ? ['Saran harga jual ', h('b', { text: rupiah(saran) }), saran === jual ? ' (sudah dipakai)' : '']
+      : ['Isi target margin 1–94%.']));
+  }
+
+  $('#resep-porsi').addEventListener('input', (e) => {
+    const n = Math.floor(parseQty(e.target.value));
+    S.resepPorsi = n >= 1 ? n : 1;
+    e.target.removeAttribute('aria-invalid');
+    renderResep();
+  });
+  (function () {
+    let t = 60;
+    try { t = Number(localStorage.getItem('pos_target_margin')) || 60; } catch (e) { /* abaikan */ }
+    $('#target-margin').value = String(t);
+  })();
+  $('#target-margin').addEventListener('input', (e) => {
+    try { localStorage.setItem('pos_target_margin', String(parseQty(e.target.value) || '')); } catch (x) { /* abaikan */ }
+    renderRingkasResep();
+  });
+  $('#pakai-saran').addEventListener('click', (e) => {
+    const n = Number(e.currentTarget.dataset.harga);
+    if (!n) return;
+    $('#fi-harga-jual').value = angka(n);
+    perbaruiMargin();
+    renderRingkasResep();
+    toast('Harga jual diisi ' + rupiah(n) + '. Tekan Simpan item untuk menyimpannya.');
+  });
 
   $('#tambah-bahan').addEventListener('click', async () => {
     if (!S.semuaItem) await bukaDaftarItem();
     S.resepEdit.push({ idBahan: '', qty: 0 });
     renderResep();
+    const semua = $$('#baris-resep .pilih-bahan');
+    if (semua.length) semua[semua.length - 1].focus();
   });
 
   $('#simpan-resep').addEventListener('click', (e) => {
-    const baris = S.resepEdit.filter((r) => r.idBahan);
-    if (baris.some((r) => !(r.qty > 0))) { toast('Isi qty setiap bahan (lebih dari 0).', 'galat'); return; }
+    const pesan = $('#resep-pesan');
+    pesan.textContent = '';
+    const kartu = $$('#baris-resep .kartu-bahan');
+    for (let i = 0; i < S.resepEdit.length; i++) {
+      const r = S.resepEdit[i];
+      const kosong = !r.idBahan && !(r.qty > 0) && !kartu[i].querySelector('.pilih-bahan').value.trim();
+      if (kosong) continue; // baris kosong diabaikan
+      if (!r.idBahan) { galatKolom(pesan, kartu[i].querySelector('.pilih-bahan'), 'Bahan ke-' + (i + 1) + ' tidak ditemukan. Pilih dari daftar saran.'); return; }
+      if (!(r.qty > 0)) { galatKolom(pesan, kartu[i].querySelector('.bawah input'), 'Isi jumlah bahan ke-' + (i + 1) + ' (lebih dari 0).'); return; }
+    }
+    if (!(S.resepPorsi >= 1)) { galatKolom(pesan, $('#resep-porsi'), 'Jumlah porsi minimal 1.'); return; }
+    const baris = S.resepEdit.filter((r) => r.idBahan).map((r) => ({ idBahan: r.idBahan, qty: r.qty }));
     const item = S.itemDiedit;
     denganTombol(e.currentTarget, 'Menyimpan…', async () => {
       try {
-        const d = await api('simpanResep', item.id, baris);
+        const d = await api('simpanResep', item.id, baris, S.resepPorsi);
         S.resepEdit = d.baris.map((b) => ({ idBahan: b.idBahan, qty: b.qty }));
+        S.resepPorsi = d.porsi || 1;
         item.hargaBeli = d.hpp;
         item.margin = item.hargaJual > 0 ? (item.hargaJual - d.hpp) / item.hargaJual : null;
         $('#fi-harga-beli').value = d.hpp ? angka(d.hpp) : '';
         simpanKeDaftarLokal(item);
         renderResep();
         perbaruiTampilanTipe();
-        toast('Resep tersimpan. HPP ' + rupiah(d.hpp) + '.', 'sukses');
+        toast('Resep tersimpan. HPP ' + rupiah(d.hpp) + ' per porsi.', 'sukses');
       } catch (g) {
-        tanganiGalat(g);
+        tanganiGalat(g, pesan);
       }
     });
   });

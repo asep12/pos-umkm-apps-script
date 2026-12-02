@@ -28,7 +28,10 @@
   butuh izin Drive. Sheet dibuat otomatis saat foto pertama diunggah (tidak perlu Setup Awal).
 - Dibaca per kunci (`cariBarisMenurutKunci_`: kolom ID saja, lalu blok baris yang cocok) — jangan `bacaTabel_` sheet ini.
 
-**Resep** (mutable, ganti-semua per menu) — `ID Menu, ID Bahan, Qty`
+**Resep** (mutable, ganti-semua per menu) — `ID Menu, ID Bahan, Qty, Porsi`
+- `Qty` = jumlah bahan untuk **satu kali masak** yang menghasilkan `Porsi` porsi (kosong/kolom belum ada = 1).
+  Semua perhitungan (HPP, potong stok) memakai qty per porsi = `Qty / Porsi` (`bacaResep_`). Kolom `Porsi` opsional
+  (`SKEMA_OPSIONAL`): toko lama tetap jalan, kolom ditambahkan otomatis saat resep pertama disimpan.
 - `ID Menu` → Item bertipe Menu. `ID Bahan` → Item bertipe Bahan/Barang. Satu bahan maksimal satu baris per menu.
 
 **Transaksi** (append-only, hanya `Status` yang boleh berubah) —

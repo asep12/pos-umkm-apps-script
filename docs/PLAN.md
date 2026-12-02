@@ -197,5 +197,15 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
 - Stempel versi di menu akun (semua peran) untuk mengecek deployment lama.
 - Tes e2e: 61 skenario ([F7] foto, sesi tahan cache dikosongkan).
 
+## 5j. Resep & HPP lebih lengkap (v1.8.0)
+- **Resep per kali masak**: "Resep ini menghasilkan N porsi"; kolom `Porsi` di sheet Resep (opsional, migrasi otomatis);
+  HPP & potong stok memakai qty per porsi (`qtyPerPorsi_`, `normalisasiPorsi_` + tes).
+- **Input resep di HP**: satu kartu per bahan (cari bahan dengan mengetik, tipe Bahan didahulukan), jumlah · satuan ·
+  biaya · per porsi · hapus; baris diperbarui di tempat (fokus tidak hilang); bahan tak dikenal ditandai.
+- **Ringkasan**: biaya masak, HPP per porsi, harga jual, laba/rugi, margin; **saran harga jual** dari target margin
+  (disimpan di browser), dibulatkan ke atas kelipatan 100/500, tombol "Pakai harga ini".
+- **Kalkulator harga kemasan → harga per satuan** di form Barang/Bahan (mis. 1 kg Rp 23.500 → Rp 23,5/gram, disimpan Rp 24).
+- Tes e2e: 62 skenario ([F8] resep per porsi & migrasi kolom).
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

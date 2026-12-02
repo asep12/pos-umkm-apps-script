@@ -56,8 +56,8 @@ Role: `P` = publik (tanpa token), `K` = Kasir & Admin, `A` = Admin saja. Fase = 
 | `hapusFotoItem(token, id)` * | A | 7 | → `{id, foto:''}`; data di `Foto_Item` dikosongkan |
 | `ambilFotoItem(token, ids[])` * | K | 7 | maks 24 ID → `{idItem: dataUrl}` hanya untuk item ber-penanda foto; cache server 6 jam per versi |
 | `riwayatHarga(token, id)` | A | 2 | → `[{tanggal, hargaBeliLama, hargaBeliBaru, hargaJualLama, hargaJualBaru, user}]` terbaru dulu, maks 100 |
-| `getResep(token, idMenu)` | A | 1 | → `{baris:[{idBahan, nama, satuan, qty, hargaBeli}], hpp}` |
-| `simpanResep(token, idMenu, baris[])` | A | 1 | `[{idBahan, qty}]` → resep + HPP baru |
+| `getResep(token, idMenu)` | A | 1 | → `{baris:[{idBahan, nama, satuan, qty (sekali masak), qtyPorsi, hargaBeli, biaya}], porsi, hpp (per porsi)}` |
+| `simpanResep(token, idMenu, baris[], porsi?)` | A | 1 | `[{idBahan, qty}]` qty untuk sekali masak; `porsi` bulat 1–500 (bawaan 1) → `{baris, porsi, hpp}` |
 | `stokMasuk(token, {idItem, qty, hargaBeli?, ref?, ket?})` | A | 2 | → `{idItem, nama, stok, hargaBeli, hppMenuBerubah}`; `hargaBeli` kosong = harga tetap; Menu ditolak |
 | `opname(token, [{idItem, stokFisik}], ket)` | A | 2 | → `[{idItem, nama, satuan, stokLama, stokFisik, selisih}]`; selisih 0 tidak dicatat |
 | `listStokLog(token, filter)` | A | 2 | `{idItem?, jenis?, dari?, sampai?, limit≤500}` → `{baris:[{tanggal, idItem, nama, jenis, qty, stokSesudah, ref, user, ket}], penuh, rentang}`; default hari ini |

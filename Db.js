@@ -3,7 +3,7 @@
  * Kolom dipetakan berdasarkan nama header, bukan nomor kolom.
  */
 
-const VERSI = '1.7.0';
+const VERSI = '1.8.0';
 
 const SHEET = Object.freeze({
   ITEM: 'Item',
@@ -23,7 +23,8 @@ const SHEET = Object.freeze({
 // Sumber kebenaran header. Urutan hanya berlaku untuk sheet baru; kolom baru ditambah di ujung kanan.
 const SKEMA = Object.freeze({
   Item: ['ID', 'Kode', 'Nama', 'Tipe', 'Kategori', 'Satuan', 'Harga Beli', 'Harga Jual', 'Stok', 'Stok Min', 'Lacak Stok', 'Aktif', 'Foto'],
-  Resep: ['ID Menu', 'ID Bahan', 'Qty'],
+  // Qty = jumlah bahan untuk satu kali masak sebanyak `Porsi` porsi (kosong = 1). Per porsi = Qty / Porsi.
+  Resep: ['ID Menu', 'ID Bahan', 'Qty', 'Porsi'],
   Transaksi: ['No Nota', 'Tanggal', 'Kasir', 'Subtotal', 'Diskon', 'Pajak', 'Total', 'Metode', 'Status', 'Referensi', 'Bayar', 'Kembalian', 'Catatan'],
   Detail: ['No Nota', 'ID Item', 'Nama', 'Qty', 'Harga', 'Subtotal', 'HPP Satuan'],
   Stok_Log: ['Tanggal', 'ID Item', 'Nama', 'Jenis', 'Qty', 'Stok Sesudah', 'Ref', 'Kasir/User', 'Keterangan'],
@@ -37,6 +38,9 @@ const SKEMA = Object.freeze({
   // Foto produk (data URL JPEG kecil) disimpan di Spreadsheet agar ikut tersalin bersama toko.
   Foto_Item: ['ID Item', 'Data', 'Diperbarui'],
 });
+
+// Kolom baru yang boleh belum ada di toko lama (belum Setup Awal ulang); ditambahkan otomatis saat pertama ditulis.
+const SKEMA_OPSIONAL = Object.freeze({ Resep: ['Porsi'] });
 
 const CACHE_TTL = 600; // 10 menit
 const CACHE_POTONGAN = 50000; // karakter per kunci, aman di bawah batas 100 KB
@@ -54,8 +58,9 @@ function susunTabel_(nama, sheet, barisHeader, baris) {
   const header = barisHeader.map(function (h) { return String(h).trim(); });
   const kol = {};
   header.forEach(function (h, i) { if (h && !(h in kol)) kol[h] = i; });
+  const opsional = SKEMA_OPSIONAL[nama] || [];
   SKEMA[nama].forEach(function (h) {
-    if (!(h in kol)) throw galat_('SERVER', 'Kolom "' + h + '" tidak ada di sheet ' + nama + '. Jalankan menu POS > Setup Awal.');
+    if (!(h in kol) && opsional.indexOf(h) === -1) throw galat_('SERVER', 'Kolom "' + h + '" tidak ada di sheet ' + nama + '. Jalankan menu POS > Setup Awal.');
   });
   return { nama: nama, sheet: sheet, header: header, kol: kol, baris: baris, lebar: header.length };
 }

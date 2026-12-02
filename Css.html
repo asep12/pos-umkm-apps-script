@@ -472,17 +472,39 @@
   .link-foto input { width: 100%; }
   @media (min-width: 900px) { [data-layar="form-item"] { max-width: 760px; } }
 
-  .tabel-resep { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-  .tabel-resep td { padding: 6px 4px; border-bottom: 1px solid var(--garis); vertical-align: middle; }
-  .tabel-resep select { width: 100%; min-width: 0; }
-  .tabel-resep input { width: 72px; }
-  @media (max-width: 520px) {
-    .tabel-resep td { padding: 6px 2px; }
-    .tabel-resep input { width: 60px; padding: 6px; }
-    .tabel-resep .biaya { display: none; }
-  }
-  .tabel-resep .satuan, .tabel-resep .biaya { font-size: 13px; color: var(--teks-redup); white-space: nowrap; }
-  .ringkas-hpp { display: flex; justify-content: space-between; font-weight: 700; margin: 6px 0 12px; }
+  /* Resep: satu kartu per bahan (muat di HP) — baris 1 bahan, baris 2 jumlah · satuan · biaya · hapus. */
+  .baris-porsi { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; color: var(--teks); }
+  .baris-porsi input { width: 76px; margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
+  .baris-porsi + .bantu { margin: 4px 0 12px; }
+  .daftar-resep { display: grid; gap: 8px; margin-bottom: 10px; }
+  .kartu-bahan { border: 1px solid var(--garis); border-radius: 12px; padding: 10px; display: grid; gap: 8px; background: var(--latar); }
+  .kartu-bahan .pilih-bahan { width: 100%; margin: 0; }
+  .kartu-bahan .bawah { display: grid; grid-template-columns: 96px auto minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+  .kartu-bahan .bawah input { width: 100%; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .kartu-bahan .satuan { font-size: 14px; color: var(--teks-redup); white-space: nowrap; }
+  .kartu-bahan .biaya { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .kartu-bahan .biaya small { display: block; font-weight: 500; font-size: 12px; color: var(--teks-redup); }
+  .kartu-bahan .hapus { width: 44px; min-height: 44px; padding: 0; justify-content: center; color: var(--teks-redup); }
+  .kartu-bahan .hapus svg { width: 20px; height: 20px; }
+  .ringkas-hpp { margin: 12px 0; padding: 12px; border-radius: 12px; background: var(--latar-2); display: grid; gap: 6px; }
+  .ringkas-hpp div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--teks-redup); }
+  .ringkas-hpp dt, .ringkas-hpp dd { margin: 0; }
+  .ringkas-hpp dd { font-variant-numeric: tabular-nums; color: var(--teks); font-weight: 600; text-align: right; }
+  .ringkas-hpp .utama { font-family: var(--font-judul); font-size: 18px; font-weight: 800; color: var(--teks); }
+  .ringkas-hpp .utama dd { font-weight: 800; }
+  .ringkas-hpp .rugi dd { color: var(--bahaya-teks); }
+  .saran-harga { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+  .saran-harga .target-margin { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; white-space: nowrap; }
+  .saran-harga .target-margin input { width: 64px; margin: 0; text-align: center; }
+  .saran-harga .teks-saran { margin: 0; font-size: 14px; }
+  .saran-harga .teks-saran b { font-variant-numeric: tabular-nums; }
+  .saran-harga #pakai-saran { grid-column: 1 / -1; justify-self: start; }
+  /* Kalkulator harga kemasan → harga per satuan (form item). */
+  .kalkulator-harga { margin: -4px 0 12px; }
+  .kalkulator-harga summary { cursor: pointer; color: var(--utama); font-weight: 600; font-size: 14px; padding: 12px 0; }
+  .isi-kalkulator { padding: 12px; border-radius: 12px; background: var(--latar-2); }
+  .hasil-kalkulator { margin: 0 0 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hasil-kalkulator:empty { display: none; }
 
   /* ---------- Nota ---------- */
   .baris-nota { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 12px 14px; border: 1px solid var(--garis); border-radius: 12px; background: var(--kartu); cursor: pointer; text-align: left; }
