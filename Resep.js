@@ -43,6 +43,11 @@ function bacaResep_() {
   return { tabel: t, peta: peta, porsi: porsi };
 }
 
+/** Peta resep dari cache berversi 'resep' (naik saat resep berubah). Hanya untuk tampilan. */
+function petaResepCache_() {
+  return denganCache_('resep', function () { return bacaResep_().peta; });
+}
+
 function detailResep_(baris, petaItem) {
   return baris.map(function (r) {
     const b = petaItem[r.idBahan] || { nama: '(item hilang: ' + r.idBahan + ')', satuan: '', hargaBeli: 0 };
@@ -88,6 +93,7 @@ function prosesSimpanResep_(sesi, idMenu, baris, porsiInput) {
       catatHarga_([{ id: idMenu, hbLama: menu.hargaBeli, hbBaru: hpp, hjLama: menu.hargaJual, hjBaru: menu.hargaJual }], new Date(), sesi.u);
     }
     naikkanVersi_('item');
+    naikkanVersi_('resep');
     return { baris: detailResep_(bersih, it.peta), porsi: porsi, hpp: bersih.length ? hpp : menu.hargaBeli };
   });
 }

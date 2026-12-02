@@ -191,6 +191,17 @@ function daftarKasusTes_() {
       ];
       samaDengan_(hitungKebutuhanStok_(baris, d.peta, d.resep), { 'ITM-0001': 1.5, 'ITM-0002': 48, 'ITM-0003': 10 });
     },
+    'porsiTersedia_ memakai bahan paling sedikit, mengabaikan yang tidak dilacak': function () {
+      const peta = {
+        A: { id: 'A', stok: 10, lacak: true }, B: { id: 'B', stok: 5, lacak: true },
+        C: { id: 'C', stok: 0, lacak: false }, D: { id: 'D', stok: -3, lacak: true },
+      };
+      samaDengan_(porsiTersedia_([{ idBahan: 'A', qty: 3 }, { idBahan: 'B', qty: 2 }, { idBahan: 'C', qty: 100 }], peta), 2);
+      samaDengan_(porsiTersedia_([{ idBahan: 'A', qty: 0.1 }], peta), 100);
+      samaDengan_(porsiTersedia_([{ idBahan: 'A', qty: 1 }, { idBahan: 'D', qty: 1 }], peta), 0);
+      samaDengan_(porsiTersedia_([], peta), null);
+      samaDengan_(porsiTersedia_([{ idBahan: 'C', qty: 1 }, { idBahan: 'X', qty: 1 }], peta), null);
+    },
     'hitungKebutuhanStok_ mengabaikan item/bahan yang tidak dilacak': function () {
       const d = dataUjiItem_();
       d.peta['ITM-0003'].lacak = false;

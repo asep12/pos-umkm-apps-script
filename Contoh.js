@@ -143,5 +143,6 @@ function isiContohData_() {
     };
   }));
   naikkanVersi_('item');
+  naikkanVersi_('resep');
   return baru.length;
 }

@@ -324,6 +324,21 @@ function hitungKebutuhanStok_(baris, petaItem, petaResep) {
   return butuh;
 }
 
+/**
+ * Jumlah porsi utuh yang masih bisa dibuat dari stok bahan. Hanya bahan yang dilacak dihitung;
+ * null bila resep kosong atau tidak ada bahan yang dilacak. Stok negatif dihitung 0.
+ */
+function porsiTersedia_(barisResep, petaItem) {
+  let min = null;
+  (barisResep || []).forEach(function (r) {
+    const bahan = petaItem[r.idBahan];
+    if (!bahan || !bahan.lacak || !(r.qty > 0)) return;
+    const n = Math.floor(bulatQty_(Math.max(0, bahan.stok) / r.qty + 1e-9));
+    if (min === null || n < min) min = n;
+  });
+  return min;
+}
+
 /** Daftar item yang stoknya tidak cukup. Kosong = aman. */
 function cekStok_(butuh, petaItem, izinkanMinus) {
   if (izinkanMinus) return [];

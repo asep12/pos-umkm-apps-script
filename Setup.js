@@ -89,7 +89,7 @@ function jalankanSetup_() {
   laporan.push(kunciBaru.length ? 'Pengaturan baru: ' + kunciBaru.join(', ') : 'Pengaturan: lengkap');
 
   const admin = buatAdminDefault_();
-  ['item', 'atur', 'user'].forEach(naikkanVersi_);
+  ['item', 'resep', 'atur', 'user'].forEach(naikkanVersi_);
   return { laporan: laporan, admin: admin };
 }
 

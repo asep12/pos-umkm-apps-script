@@ -861,6 +861,30 @@ function tokenKasirLain() {
   return l.token;
 }
 
+uji('[F10] Porsi tersedia: dihitung dari stok bahan, ikut turun setelah jual, null tanpa resep', () => {
+  const porsi = (id) => ok(api('listItem', token, { q: id })).find((i) => i.id === id).porsiTersedia;
+  const hitung = () => Math.min(Math.floor(stokItem('ITM-0006') / 15), Math.floor(stokItem('ITM-0008') / 30));
+  const awal = porsi('ITM-0012');
+  sama(awal, hitung(), 'porsi = min(stok bahan / qty per porsi)');
+  pastikan(awal >= 2, 'data uji cukup untuk dijual');
+  const m = ok(api('muatAwal', tokenSiti)).items.find((i) => i.id === 'ITM-0012');
+  sama(m.porsiTersedia, awal, 'muatAwal menyertakan porsiTersedia');
+  ok(api('buatTransaksi', tokenSiti, { items: [{ idItem: 'ITM-0012', qty: 2 }], metode: 'Tunai', bayar: 100000 }));
+  sama(porsi('ITM-0012'), hitung(), 'porsi turun setelah penjualan');
+  pastikan(porsi('ITM-0012') < awal, 'angka porsi berkurang');
+  // Ubah stok bahan lewat sheet + naikkan versi -> ikut berubah.
+  P.jalankan("(function () { const it = bacaItem_(); tulisSel_(it.tabel, it.peta['ITM-0006'].idx, 'Stok', 14); naikkanVersi_('item'); })()");
+  sama(porsi('ITM-0012'), 0, 'bahan kurang dari satu porsi -> 0');
+  // Resep diubah -> cache resep ikut segar.
+  ok(api('simpanResep', token, 'ITM-0012', [{ idBahan: 'ITM-0006', qty: 7 }]));
+  sama(porsi('ITM-0012'), 2, 'resep baru (7 per porsi) dari stok 14');
+  ok(api('simpanResep', token, 'ITM-0012', [{ idBahan: 'ITM-0006', qty: 15 }, { idBahan: 'ITM-0008', qty: 30 }]));
+  // Menu tanpa pelacakan/resep & barang -> null.
+  sama(porsi('ITM-0001'), null, 'barang tanpa porsi');
+  const tanpa = ok(api('simpanItem', token, { nama: 'Menu Tanpa Resep F10', tipe: 'Menu', kategori: 'Lain', satuan: 'porsi', hargaJual: 5000, lacak: true }));
+  sama(porsi(tanpa.id), null, 'menu tanpa resep -> null');
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);
