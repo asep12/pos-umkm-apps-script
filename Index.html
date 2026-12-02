@@ -243,9 +243,43 @@
             <label>Satuan <input id="fi-satuan" maxlength="20" list="daftar-satuan" placeholder="pcs"></label>
           </div>
           <p id="fi-tipe-bantu" class="bantu"></p>
+          <div id="fi-bagian-golongan" class="bagian-golongan" hidden>
+            <span id="fi-label-golongan" class="label-foto">Jenis menu</span>
+            <div id="fi-golongan" class="segmen" role="radiogroup" aria-labelledby="fi-label-golongan">
+              <button type="button" role="radio" aria-checked="false" data-golongan="Makanan">Makanan</button>
+              <button type="button" role="radio" aria-checked="false" data-golongan="Minuman">Minuman</button>
+              <button type="button" role="radio" aria-checked="false" data-golongan="Keduanya">Keduanya</button>
+            </div>
+            <p id="fi-golongan-bantu" class="bantu"></p>
+          </div>
           <div class="dua-kolom">
             <label>Kategori <input id="fi-kategori" maxlength="50" list="daftar-kategori"></label>
             <label>Kode / barcode <input id="fi-kode" maxlength="50" placeholder="opsional"></label>
+          </div>
+          <div id="bagian-resep" class="bagian-resep" hidden>
+            <h3 class="judul-bagian">Resep &amp; HPP</h3>
+            <p class="bantu" style="margin-top:2px">Tulis bahan untuk satu kali masak. HPP dijumlahkan otomatis; tiap porsi terjual memotong stok bahan per porsi.</p>
+            <label class="baris-porsi">Menghasilkan
+              <input id="resep-porsi" inputmode="numeric" value="1" autocomplete="off" aria-describedby="resep-porsi-bantu"> porsi</label>
+            <p id="resep-porsi-bantu" class="bantu">Mis. 1 kg beras untuk 10 porsi nasi goreng → isi 10. Minuman per gelas cukup 1.</p>
+            <p id="info-saring-bahan" class="info-saring" role="status"></p>
+            <datalist id="daftar-bahan"></datalist>
+            <div id="baris-resep" class="daftar-resep"></div>
+            <div class="aksi-resep">
+              <button id="tambah-bahan" class="tombol kecil" type="button">+ Tambah bahan</button>
+              <label class="centang kecil"><input id="resep-semua" type="checkbox"> Tampilkan semua bahan &amp; barang</label>
+            </div>
+            <dl id="ringkas-hpp" class="ringkas-hpp"></dl>
+            <div id="saran-harga" class="saran-harga">
+              <p class="label-foto" style="margin:0">Pilih harga jual dari HPP</p>
+              <div id="pilihan-harga" class="pilihan-harga"></div>
+              <div class="margin-lain">
+                <label class="target-margin">Margin lain <input id="target-margin" inputmode="numeric" autocomplete="off" aria-label="Margin lain (persen)"> %</label>
+                <span id="teks-saran" class="teks-saran"></span>
+                <button id="pakai-saran" class="tombol kecil" type="button">Pakai</button>
+              </div>
+            </div>
+            <p id="resep-pesan" class="pesan-galat" role="alert"></p>
           </div>
           <div class="dua-kolom">
             <label><span id="fi-label-beli">Harga beli</span> <input id="fi-harga-beli" inputmode="numeric" placeholder="0"></label>
@@ -292,25 +326,6 @@
           <p id="fi-pesan" class="pesan-galat" role="alert"></p>
         </form>
 
-        <div id="bagian-resep" class="kartu" hidden>
-          <h2 style="margin-bottom:4px">Resep &amp; HPP</h2>
-          <p class="bantu" style="margin-top:4px">Tulis bahan untuk satu kali masak. HPP dihitung otomatis; setiap porsi terjual memotong stok bahan per porsi.</p>
-          <label class="baris-porsi">Resep ini menghasilkan
-            <input id="resep-porsi" inputmode="numeric" value="1" autocomplete="off" aria-describedby="resep-porsi-bantu"> porsi</label>
-          <p id="resep-porsi-bantu" class="bantu">Mis. 1 kg beras untuk 10 porsi nasi goreng → isi 10. Untuk minuman per gelas cukup 1.</p>
-          <datalist id="daftar-bahan"></datalist>
-          <div id="baris-resep" class="daftar-resep"></div>
-          <button id="tambah-bahan" class="tombol kecil" type="button">+ Tambah bahan</button>
-          <dl id="ringkas-hpp" class="ringkas-hpp"></dl>
-          <div id="saran-harga" class="saran-harga">
-            <label class="target-margin">Target margin <input id="target-margin" inputmode="numeric" autocomplete="off" aria-label="Target margin (persen)"> %</label>
-            <p id="teks-saran" class="teks-saran"></p>
-            <button id="pakai-saran" class="tombol kecil" type="button">Pakai harga ini</button>
-          </div>
-          <button id="simpan-resep" class="tombol utama" type="button">Simpan resep</button>
-          <p id="resep-pesan" class="pesan-galat" role="alert"></p>
-        </div>
-        <p id="resep-belum" class="bantu" hidden>Simpan item Menu ini terlebih dahulu untuk mengisi resep.</p>
 
         <div id="bagian-riwayat-harga" class="kartu" hidden>
           <div class="kepala-form" style="margin-bottom:0">

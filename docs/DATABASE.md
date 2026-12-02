@@ -16,7 +16,9 @@
 
 ## 3. Tabel
 
-**Item** (mutable) — `ID, Kode, Nama, Tipe, Kategori, Satuan, Harga Beli, Harga Jual, Stok, Stok Min, Lacak Stok, Aktif, Foto`
+**Item** (mutable) — `ID, Kode, Nama, Tipe, Kategori, Satuan, Harga Beli, Harga Jual, Stok, Stok Min, Lacak Stok, Aktif, Foto, Golongan`
+- `Golongan` (opsional, migrasi otomatis): Menu = `Makanan`/`Minuman`; Bahan = `Makanan`/`Minuman`/`Keduanya`; Barang kosong.
+  Kosong → ditebak dari Kategori (`golonganItem_`: "Bahan Minuman" → Minuman). Menyaring bahan saat menyusun resep menu.
 - `ID` `ITM-0001` = maks+1, dibuat di dalam kunci. `Kode` unik bila diisi. Item tidak pernah dihapus, hanya `Aktif = Tidak`.
 - `Harga Beli` untuk `Menu` = HPP otomatis dari resep (bila ada resep).
 - `Foto` = kosong, URL `https://…`, atau penanda `foto:<versi>` (foto unggahan; datanya di sheet `Foto_Item`).

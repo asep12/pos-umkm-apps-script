@@ -122,11 +122,42 @@ function normalisasiItem_(input) {
     aktif: input.aktif === undefined ? true : input.aktif === true || input.aktif === 'Ya',
     foto: foto,
   };
+  item.golongan = normalisasiGolongan_(tipe, input.golongan);
   if (tipe === 'Bahan') item.hargaJual = 0;
   if (tipe !== 'Bahan' && !(item.hargaJual > 0)) throw galat_('VALIDASI', 'Harga jual wajib diisi untuk ' + tipe + '.');
   // Stok menu tidak dipakai (yang dipotong adalah bahan di resep).
   if (tipe === 'Menu') item.stokAwal = 0;
   return item;
+}
+
+// ---------- Golongan (makanan / minuman) ----------
+
+const GOLONGAN_MENU = ['Makanan', 'Minuman'];
+const GOLONGAN_BAHAN = ['Makanan', 'Minuman', 'Keduanya'];
+
+/** Golongan hanya berlaku untuk Menu (Makanan/Minuman) dan Bahan (+ Keduanya); Barang selalu kosong. */
+function normalisasiGolongan_(tipe, golongan) {
+  const g = String(golongan || '').trim();
+  if (!g || tipe === 'Barang') return '';
+  const boleh = tipe === 'Menu' ? GOLONGAN_MENU : GOLONGAN_BAHAN;
+  if (boleh.indexOf(g) === -1) throw galat_('VALIDASI', 'Golongan ' + tipe + ' harus ' + boleh.join(' / ') + '.');
+  return g;
+}
+
+/**
+ * Golongan efektif: kolom Golongan bila diisi; bila kosong ditebak dari kategori ("Bahan Minuman", "Makanan", …)
+ * agar data lama langsung tersaring tanpa diisi ulang.
+ */
+function golonganItem_(tipe, golongan, kategori) {
+  if (tipe === 'Barang') return '';
+  const g = String(golongan || '').trim();
+  if ((tipe === 'Menu' ? GOLONGAN_MENU : GOLONGAN_BAHAN).indexOf(g) !== -1) return g;
+  const k = String(kategori || '').toLowerCase();
+  const minum = /minum/.test(k);
+  const makan = /makan/.test(k);
+  if (minum && !makan) return 'Minuman';
+  if (makan && !minum) return 'Makanan';
+  return '';
 }
 
 /** HPP 1 porsi menu = jumlah (harga beli bahan x qty resep). */

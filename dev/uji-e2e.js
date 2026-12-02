@@ -834,6 +834,23 @@ uji('[F8] Resep per beberapa porsi: toko lama tanpa kolom Porsi dimigrasi, HPP &
   sama(ok(api('simpanResep', token, menu, [{ idBahan: beras[0], qty: 150 }])).porsi, 1);
 });
 
+uji('[F9] Golongan makanan/minuman: kolom dimigrasi otomatis, ditebak dari kategori, tervalidasi per tipe', () => {
+  const sh = P.sheet('Item');
+  const iG = kolom('Item', 'Golongan');
+  if (iG >= 0) sh.getRange(1, iG + 1).setValue(''); // toko lama: kolom belum ada
+  P.jalankan("naikkanVersi_('item')");
+  const semua = ok(api('listItem', token, {}));
+  const g = (nama) => semua.find((i) => i.nama === nama).golongan;
+  sama([g('Kopi Bubuk'), g('Beras (bahan)'), g('Kopi Susu'), g('Nasi Goreng'), g('Gula Pasir 1 kg')], ['Minuman', 'Makanan', 'Minuman', 'Makanan', ''], 'tebakan dari kategori');
+  galat(api('simpanItem', token, { nama: 'Es Jeruk', tipe: 'Menu', kategori: 'Minuman', satuan: 'gelas', hargaJual: 7000, golongan: 'Keduanya' }), 'VALIDASI');
+  const menu = ok(api('simpanItem', token, { nama: 'Es Jeruk', tipe: 'Menu', kategori: 'Segar', satuan: 'gelas', hargaJual: 7000, golongan: 'Minuman' }));
+  sama(menu.golongan, 'Minuman');
+  pastikan(kolom('Item', 'Golongan') >= 0, 'kolom Golongan ditambahkan');
+  const gula = semua.find((i) => i.nama === 'Gula (bahan)');
+  sama(ok(api('simpanItem', token, Object.assign({}, gula, { golongan: 'Keduanya' }))).golongan, 'Keduanya', 'bahan untuk keduanya');
+  sama(ok(api('listItem', token, { q: 'Es Jeruk' }))[0].golongan, 'Minuman', 'tersimpan');
+});
+
 /** Token kasir kedua (dibuat sekali) untuk uji akses lintas kasir. */
 function tokenKasirLain() {
   if (tokenKasirLain.t) return tokenKasirLain.t;

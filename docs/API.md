@@ -46,7 +46,7 @@ Role: `P` = publik (tanpa token), `K` = Kasir & Admin, `A` = Admin saja. Fase = 
 | `listPengguna(token)` * | A | 2 | → `[{username, nama, role, aktif, gantiPin}]` (tanpa hash/salt) |
 | `simpanPengguna(token, user)` * | A | 2 | `{baru, username, nama, role, aktif, resetPin}` → `{pengguna, pinSementara}`; `pinSementara` hanya ada untuk pengguna baru/reset PIN. Tidak bisa menonaktifkan/menurunkan diri sendiri; minimal 1 Admin aktif |
 | `listItem(token, filter)` | K | 1 | `{q, tipe, kategori, aktif}` → `[item]` + `menipis`; Admin juga `hargaBeli`, `margin` (Kasir: hanya item aktif, tanpa harga beli) |
-| `simpanItem(token, item)` | A | 1 | tanpa `ID` = baru → item tersimpan; catat Harga_Log bila harga berubah |
+| `simpanItem(token, item)` | A | 1 | `item.golongan` opsional (lihat DATABASE.md); tanpa `ID` = baru → item tersimpan; catat Harga_Log bila harga berubah |
 | `setAktifItem(token, id, aktif)` | A | 1 | → item |
 | `ubahHargaMassal(token, {kategori, tipe, mode, nilai, bulat, pratinjau})` * | A | 4 | `mode` persen (−90..500) / nominal; `bulat` 0/100/500/1000 (ke atas); `pratinjau` = tidak menyimpan → `{perubahan:[{id, nama, kategori, lama, baru}], disimpan}`; tercatat di Harga_Log |
 | `imporItem(token, {teks, mode, buatBarcode, pratinjau})` * | A | 5 | `teks` = tabel tempel Excel/CSV (tab/`;`/`,`; baris 1 judul, maks 1000 baris; kolom dikenali lewat sinonim, **Nama** wajib). `mode` `tambah` (nama sudah ada dilewati) / `perbarui` (hanya kolom yang ada di tabel yang ditimpa). → `{disimpan, kolom, baru, diperbarui, dilewati, galat, laporan:[{baris, nama, aksi, pesan}]}`; perubahan harga ke Harga_Log, stok awal ke Stok_Log |

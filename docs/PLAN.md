@@ -207,5 +207,15 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
 - **Kalkulator harga kemasan → harga per satuan** di form Barang/Bahan (mis. 1 kg Rp 23.500 → Rp 23,5/gram, disimpan Rp 24).
 - Tes e2e: 62 skenario ([F8] resep per porsi & migrasi kolom).
 
+## 5k. Bahan makanan/minuman & alur menu satu langkah (v1.9.0)
+- Permintaan pengguna: bahan dikelompokkan **Bahan Makanan / Bahan Minuman**; menu dipilih Makanan/Minuman; saat menyusun
+  resep hanya bahan golongan itu yang muncul; HPP dijumlahkan; harga jual mudah ditentukan dari HPP.
+- Kolom `Golongan` di Item (opsional, migrasi otomatis; kosong → ditebak dari Kategori). Bahan boleh "Keduanya".
+- Resep pindah ke dalam form item dan bisa diisi saat **membuat menu baru**; satu tombol **Simpan item** menyimpan item + resep
+  (resep hanya dikirim bila berubah). Tombol "Simpan resep" terpisah dihapus.
+- Kolom HPP per porsi terisi otomatis dari resep; **pilihan harga jual** siap ketuk (margin 30/40/50/60%) + margin lain.
+- Saringan bahan bisa dimatikan ("Tampilkan semua bahan & barang"); bahan yang sudah ada di resep selalu terbaca.
+- Tes e2e: 63 skenario ([F9] golongan).
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

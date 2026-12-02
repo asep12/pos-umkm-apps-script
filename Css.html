@@ -493,12 +493,40 @@
   .ringkas-hpp .utama { font-family: var(--font-judul); font-size: 18px; font-weight: 800; color: var(--teks); }
   .ringkas-hpp .utama dd { font-weight: 800; }
   .ringkas-hpp .rugi dd { color: var(--bahaya-teks); }
-  .saran-harga { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 12px; }
-  .saran-harga .target-margin { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; white-space: nowrap; }
-  .saran-harga .target-margin input { width: 64px; margin: 0; text-align: center; }
-  .saran-harga .teks-saran { margin: 0; font-size: 14px; }
-  .saran-harga .teks-saran b { font-variant-numeric: tabular-nums; }
-  .saran-harga #pakai-saran { grid-column: 1 / -1; justify-self: start; }
+  /* Resep di dalam form item (Menu): kotak tersendiri sebelum harga jual, karena harga ditentukan dari HPP. */
+  .bagian-resep { margin: 4px 0 16px; padding: 14px; border: 1px solid var(--garis); border-radius: 14px; background: var(--kartu); }
+  .judul-bagian { font-size: 17px; }
+  @media (max-width: 520px) {
+    /* Kotak di dalam kartu: rapatkan agar kolom biaya bahan tetap lega di HP. */
+    .bagian-resep { padding: 12px 10px; margin-inline: -6px; }
+    .kartu-bahan { padding: 8px; }
+    .kartu-bahan .bawah { grid-template-columns: 72px auto minmax(0, 1fr) 40px; gap: 6px; }
+    .kartu-bahan .hapus { width: 40px; }
+  }
+  .info-saring { margin: 0 0 8px; font-size: 13.5px; color: var(--teks-redup); }
+  .info-saring:empty { display: none; }
+  .info-saring b { color: var(--teks); }
+  .aksi-resep { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .centang.kecil { font-size: 14px; margin: 0; }
+  .bagian-golongan { margin-bottom: 12px; }
+  .bagian-golongan .segmen { margin-bottom: 0; }
+  .bagian-golongan .bantu { margin: 6px 0 0; }
+  .segmen button[aria-checked="true"] { background: var(--utama-muda); border-color: var(--utama); color: var(--utama-kuat); }
+  .saran-harga { display: grid; gap: 8px; margin-bottom: 4px; }
+  .pilihan-harga { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (min-width: 600px) { .pilihan-harga { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .pilihan-harga button {
+    min-height: 56px; padding: 8px 10px; border: 1px solid var(--garis); border-radius: 12px; background: var(--kartu); color: var(--teks);
+    display: grid; gap: 2px; text-align: left; cursor: pointer; font: inherit;
+  }
+  .pilihan-harga button b { font-family: var(--font-judul); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .pilihan-harga button small { font-size: 12.5px; color: var(--teks-redup); }
+  .pilihan-harga button[aria-pressed="true"] { border-color: var(--utama); background: var(--utama-muda); box-shadow: inset 0 0 0 1px var(--utama); }
+  .pilihan-harga button[aria-pressed="true"] small { color: var(--utama-kuat); }
+  .margin-lain { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+  .margin-lain .target-margin { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; white-space: nowrap; }
+  .margin-lain .target-margin input { width: 64px; margin: 0; text-align: center; }
+  .teks-saran { font-size: 14px; font-variant-numeric: tabular-nums; }
   /* Kalkulator harga kemasan → harga per satuan (form item). */
   .kalkulator-harga { margin: -4px 0 12px; }
   .kalkulator-harga summary { cursor: pointer; color: var(--utama); font-weight: 600; font-size: 14px; padding: 12px 0; }

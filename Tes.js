@@ -112,6 +112,14 @@ function daftarKasusTes_() {
         { id: 'ITM-0005', lama: 2550, baru: 3350 },
       ]);
     },
+    'golongan: validasi per tipe & tebakan dari kategori': function () {
+      samaDengan_([normalisasiGolongan_('Menu', 'Minuman'), normalisasiGolongan_('Bahan', 'Keduanya'), normalisasiGolongan_('Barang', 'Makanan')], ['Minuman', 'Keduanya', '']);
+      harusGalat_(function () { normalisasiGolongan_('Menu', 'Keduanya'); }, 'VALIDASI');
+      samaDengan_([
+        golonganItem_('Bahan', '', 'Bahan Minuman'), golonganItem_('Menu', '', 'Makanan'), golonganItem_('Bahan', 'Keduanya', 'Bahan Minuman'),
+        golonganItem_('Bahan', '', 'Sembako'), golonganItem_('Barang', 'Minuman', 'Minuman'), golonganItem_('Menu', '', 'Makanan & Minuman'),
+      ], ['Minuman', 'Makanan', 'Keduanya', '', '', '']);
+    },
     'normalisasiPorsi_ & qtyPerPorsi_': function () {
       samaDengan_([normalisasiPorsi_(''), normalisasiPorsi_(undefined), normalisasiPorsi_('12')], [1, 1, 12]);
       harusGalat_(function () { normalisasiPorsi_(0); }, 'VALIDASI');

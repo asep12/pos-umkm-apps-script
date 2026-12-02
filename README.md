@@ -4,7 +4,7 @@ Aplikasi kasir (Point of Sales) untuk UMKM retail/sembako, F&B, atau campuran.
 Database Google Sheets, backend Apps Script, tampilan Web App yang nyaman di HP/tablet.
 **Satu Spreadsheet = satu toko.**
 
-Versi: **1.8.0 (resep per beberapa porsi & saran harga, upload foto barang, Beranda "Perlu tindakan", impor item, nilai persediaan, label barcode, tampilan HP & aksesibilitas dipoles)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
+Versi: **1.9.0 (bahan makanan/minuman, resep langsung saat buat menu, pilihan harga dari HPP, upload foto barang, Beranda "Perlu tindakan", impor item, nilai persediaan, label barcode, tampilan HP & aksesibilitas dipoles)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
 
 <p>
   <img src="docs/gambar/kasir-desktop.png" alt="Layar kasir di laptop: kartu produk dan keranjang" width="640">
@@ -201,6 +201,8 @@ Printer thermal Bluetooth (RawBT) direncanakan di Fase 4.
 - [ ] Buka **Bill** → **Buka & tambah/bayar** → tambah item → **Perbarui bill**; buka lagi → bayar → bill hilang dari daftar,
       sheet `Bill` berstatus Dibayar dengan No Nota, stok berkurang.
 - [ ] Dua HP membuka bill yang sama, keduanya menyimpan → yang kedua mendapat pesan "diubah di perangkat lain".
+- [ ] **Item › + Item › Tipe Menu › Jenis: Minuman** → bagian Resep langsung muncul, daftar bahan hanya bahan minuman (+ "Keduanya") → tambah bahan & jumlah → HPP terisi otomatis → ketuk salah satu **pilihan harga jual** (margin 30–60%) → **Simpan item** sekali (item + resep tersimpan bersama).
+- [ ] **Item › Gula (bahan) › Bahan ini dipakai untuk: Keduanya** → muncul di resep menu makanan maupun minuman.
 - [ ] **Item › Nasi Goreng (Menu) › Resep & HPP** → isi "menghasilkan 10 porsi", tambah bahan (ketik untuk cari), isi jumlah untuk sekali masak → HPP per porsi, laba & margin langsung terlihat → **Pakai harga ini** (saran harga dari target margin) → **Simpan resep** & **Simpan item** → jual 1 porsi → stok bahan berkurang 1/10.
 - [ ] **Item › Gula (bahan) › Hitung harga beli per gram dari harga kemasan** → isi 1000 & 15.000 → **Pakai sebagai harga beli** = Rp 15.
 - [ ] **Item › (pilih item) › Foto › Pilih / ambil foto** → foto besar dari kamera/galeri dikecilkan otomatis → **Simpan item** → foto tampil di kasir; buka di HP lain → foto ikut tampil. Sheet `Foto_Item` dibuat otomatis.

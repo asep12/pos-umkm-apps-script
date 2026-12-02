@@ -76,6 +76,7 @@ function itemDariBaris_(t, r, idx) {
     lacak: r[k['Lacak Stok']] === 'Ya',
     aktif: r[k.Aktif] === 'Ya',
     foto: String(r[k.Foto]).trim(),
+    golongan: golonganItem_(String(r[k.Tipe]), k.Golongan === undefined ? '' : r[k.Golongan], r[k.Kategori]),
   };
 }
 
@@ -102,7 +103,7 @@ function itemUntukKlien_(i, admin) {
   const o = {
     id: i.id, kode: i.kode, nama: i.nama, tipe: i.tipe, kategori: i.kategori, satuan: i.satuan,
     hargaJual: i.hargaJual, stok: i.stok, stokMin: i.stokMin, lacak: i.lacak, aktif: i.aktif, foto: i.foto,
-    menipis: stokMenipis_(i),
+    golongan: i.golongan || '', menipis: stokMenipis_(i),
   };
   // Harga beli & margin adalah data bisnis; kasir tidak perlu melihatnya.
   if (admin) {
@@ -133,7 +134,11 @@ function kategoriUnik_(daftar) {
 function prosesSimpanItem_(sesi, input) {
   const data = normalisasiItem_(input);
   return denganKunci_(function () {
-    const it = bacaItem_();
+    let it = bacaItem_();
+    if (!('Golongan' in it.tabel.kol)) {
+      siapkanSheet_(SpreadsheetApp.getActive(), SHEET.ITEM); // migrasi: tambah kolom Golongan
+      it = bacaItem_();
+    }
     const t = it.tabel;
     const resep = bacaResep_();
     const lama = data.id ? it.peta[data.id] : null;
@@ -170,6 +175,7 @@ function prosesSimpanItem_(sesi, input) {
       'Lacak Stok': data.lacak ? 'Ya' : 'Tidak',
       Aktif: data.aktif ? 'Ya' : 'Tidak',
       Foto: amanSel_(data.foto),
+      Golongan: data.golongan,
     };
     const sekarang = new Date();
     const logHarga = [];
@@ -178,6 +184,7 @@ function prosesSimpanItem_(sesi, input) {
       id: id, kode: data.kode, nama: data.nama, tipe: data.tipe, kategori: data.kategori, satuan: data.satuan,
       hargaBeli: data.hargaBeli, hargaJual: data.hargaJual, stok: lama ? lama.stok : data.stokAwal,
       stokMin: data.stokMin, lacak: data.lacak, aktif: data.aktif, foto: data.foto,
+      golongan: golonganItem_(data.tipe, data.golongan, data.kategori),
     };
 
     if (lama) {
