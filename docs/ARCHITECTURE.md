@@ -30,7 +30,7 @@
 | `Contoh.js` | `katalogContoh_` (±55 item + resep), `isiContohData_` | Idempoten per nama; barcode EAN-13 awalan 200 |
 | `Auth.js` | `login`, `logout`, `infoSesi`, `gantiPin`, hash PIN, batas percobaan | |
 | `Pengaturan.js` | `getPengaturan`, `simpanPengaturan`, `listPengguna`, `simpanPengguna` | Dipisah dari Code.js agar Code.js ramping |
-| `Item.js` | `listItem`, `simpanItem`, `setAktifItem`, `riwayatHarga`, `muatAwal`, `ubahHargaMassal`, `imporItem`, `ringkasPersediaan`, `labelItem` | |
+| `Item.js` | `listItem`, `simpanItem`, `setAktifItem`, `riwayatHarga`, `muatAwal`, `ubahHargaMassal`, `imporItem`, `ringkasPersediaan`, `labelItem`, `unggahFotoItem`, `hapusFotoItem`, `ambilFotoItem` | |
 | `Resep.js` | `getResep`, `simpanResep`, hitung ulang HPP menu | |
 | `Stok.js` | `stokMasuk`, `opname`, `listStokLog`, `listStokMenipis` | Fase 2 |
 | `Transaksi.js` | `buatTransaksi`, `getNota`, `listTransaksi`, `voidTransaksi`, nomor nota | Void mengembalikan stok dari baris `Jual` di Stok_Log |
@@ -81,11 +81,15 @@ atau data ditemukan. Menambah baris cukup membaca header (`bacaHeader_`).
 
 | Kunci | Isi | TTL | Invalidasi |
 |---|---|---|---|
-| `sesi:<token>` | `{u, r, gp}` (username, role, wajib ganti PIN) | 6 jam, diperpanjang | logout / ganti PIN |
+| `fotoitem:<id>:<versi>` | data URL foto item | 6 jam | versi baru saat foto diganti |
 | `gagal:<username>` | jumlah login gagal | 10 menit | login sukses |
 | `item:v<N>:<i>` | daftar item dipecah per ~90 KB | 10 menit | naikkan `ITEM_VER` (ScriptProperties) |
 | `atur:v<N>` | Pengaturan | 10 menit | naikkan `ATUR_VER` |
 | `user:v<N>` | Pengguna (tanpa hash/salt) | 10 menit | naikkan `USER_VER` |
+
+**Sesi login tidak di cache** (cache boleh dibuang Google kapan saja): `ScriptProperties` `SESI_<token>` → `{u, r, exp}`,
+berlaku 12 jam tanpa aktivitas, diperpanjang bila sisa < separuh; sesi kedaluwarsa dibersihkan saat login.
+Foto unggahan juga disimpan di `localStorage` browser (`pos_foto:<id>` → `{v, d}`), jadi tiap foto diunduh sekali per perangkat.
 
 Invalidasi dengan **menaikkan nomor versi** (bukan menghapus banyak kunci) → kunci lama kedaluwarsa sendiri.
 Operasi transaksi & stok **tidak pernah** memakai cache untuk validasi.

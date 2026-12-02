@@ -19,6 +19,14 @@
 **Item** (mutable) — `ID, Kode, Nama, Tipe, Kategori, Satuan, Harga Beli, Harga Jual, Stok, Stok Min, Lacak Stok, Aktif, Foto`
 - `ID` `ITM-0001` = maks+1, dibuat di dalam kunci. `Kode` unik bila diisi. Item tidak pernah dihapus, hanya `Aktif = Tidak`.
 - `Harga Beli` untuk `Menu` = HPP otomatis dari resep (bila ada resep).
+- `Foto` = kosong, URL `https://…`, atau penanda `foto:<versi>` (foto unggahan; datanya di sheet `Foto_Item`).
+  Penanda hanya ditulis server (`unggahFotoItem`/`hapusFotoItem`); `simpanItem` mengabaikan penanda karangan klien.
+
+**Foto_Item** (mutable, satu baris per item) — `ID Item, Data, Diperbarui`
+- `Data` = data URL JPEG yang sudah dikecilkan di browser (sisi terpanjang ≤ 360 px, ≤ 48.000 karakter karena batas sel
+  Sheets 50.000). Disimpan di Spreadsheet (bukan Drive) supaya foto ikut tersalin saat toko menyalin Spreadsheet dan tidak
+  butuh izin Drive. Sheet dibuat otomatis saat foto pertama diunggah (tidak perlu Setup Awal).
+- Dibaca per kunci (`cariBarisMenurutKunci_`: kolom ID saja, lalu blok baris yang cocok) — jangan `bacaTabel_` sheet ini.
 
 **Resep** (mutable, ganti-semua per menu) — `ID Menu, ID Bahan, Qty`
 - `ID Menu` → Item bertipe Menu. `ID Bahan` → Item bertipe Bahan/Barang. Satu bahan maksimal satu baris per menu.

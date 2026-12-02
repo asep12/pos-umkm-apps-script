@@ -150,6 +150,8 @@ function prosesSimpanItem_(sesi, input) {
     }
 
     const id = lama ? lama.id : idItemBerikut_(it.daftar.map(function (x) { return x.id; }));
+    // Penanda foto unggahan tidak boleh dikarang klien: pakai nilai yang tersimpan (ganti/hapus lewat API foto).
+    if (/^foto:/.test(data.foto)) data.foto = lama && /^foto:/.test(lama.foto) ? lama.foto : '';
     // HPP menu ber-resep selalu dihitung dari resep, bukan dari input.
     if (data.tipe === 'Menu' && (resep.peta[id] || []).length) {
       data.hargaBeli = hitungHppMenu_(resep.peta[id], it.peta);
@@ -478,4 +480,88 @@ function catatHarga_(entri, tanggal, user) {
       'Harga Jual Lama': e.hjLama, 'Harga Jual Baru': e.hjBaru, User: user,
     };
   }));
+}
+
+// ---------- Foto item (disimpan di sheet Foto_Item) ----------
+
+/** Admin: simpan/ganti foto item. dataUrl = JPEG kecil hasil kompres di browser. → { id, foto } */
+function unggahFotoItem(token, id, dataUrl) {
+  return jalankan_(token, ROLE.ADMIN, function () {
+    const data = validasiDataFoto_(dataUrl);
+    return denganKunci_(function () {
+      const it = bacaItem_();
+      const item = it.peta[String(id)];
+      if (!item) throw galat_('TIDAK_ADA', 'Item tidak ditemukan.');
+      pastikanSheet_(SHEET.FOTO);
+      const temu = cariBarisMenurutKunci_(SHEET.FOTO, 'ID Item', [item.id], false);
+      const obj = { 'ID Item': item.id, Data: data, Diperbarui: new Date() };
+      if (item.id in temu.idx) tulisBaris_(temu.tabel, temu.idx[item.id], keBaris_(temu.tabel, obj));
+      else tambahObjek_(temu.tabel, [obj]);
+      // Versi detik dari jam server; selalu naik agar cache foto lama di browser/server tidak terpakai.
+      const lamaVer = /^foto:(\d+)$/.test(item.foto) ? Number(item.foto.slice(5)) : 0;
+      const penanda = 'foto:' + Math.max(Math.floor(Date.now() / 1000), lamaVer + 1);
+      tulisSel_(it.tabel, item.idx, 'Foto', penanda);
+      naikkanVersi_('item');
+      return { id: item.id, foto: penanda };
+    });
+  });
+}
+
+/** Admin: hapus foto item (unggahan maupun URL). */
+function hapusFotoItem(token, id) {
+  return jalankan_(token, ROLE.ADMIN, function () {
+    return denganKunci_(function () {
+      const it = bacaItem_();
+      const item = it.peta[String(id)];
+      if (!item) throw galat_('TIDAK_ADA', 'Item tidak ditemukan.');
+      if (SpreadsheetApp.getActive().getSheetByName(SHEET.FOTO)) {
+        const temu = cariBarisMenurutKunci_(SHEET.FOTO, 'ID Item', [item.id], false);
+        if (item.id in temu.idx) tulisSel_(temu.tabel, temu.idx[item.id], 'Data', '');
+      }
+      tulisSel_(it.tabel, item.idx, 'Foto', '');
+      naikkanVersi_('item');
+      return { id: item.id, foto: '' };
+    });
+  });
+}
+
+const MAKS_FOTO_PER_PANGGILAN = 24;
+
+/**
+ * Ambil data foto beberapa item (maks 24 per panggilan) → { idItem: dataUrl }.
+ * Cache server per item+versi (6 jam); browser juga menyimpan sendiri, jadi foto hanya diunduh sekali.
+ */
+function ambilFotoItem(token, ids) {
+  return jalankan_(token, ROLE.KASIR, function () {
+    const peta = {};
+    daftarItemCache_().forEach(function (i) { peta[i.id] = i; });
+    const minta = (Array.isArray(ids) ? ids : []).slice(0, MAKS_FOTO_PER_PANGGILAN).map(String)
+      .filter(function (id) { return peta[id] && /^foto:\d+$/.test(peta[id].foto); });
+    const kunciCache = function (id) { return 'fotoitem:' + id + ':' + peta[id].foto.slice(5); };
+    const cache = CacheService.getScriptCache();
+    const ada = minta.length ? cache.getAll(minta.map(kunciCache)) : {};
+    const hasil = {};
+    const kurang = [];
+    minta.forEach(function (id) {
+      if (ada[kunciCache(id)]) hasil[id] = ada[kunciCache(id)];
+      else kurang.push(id);
+    });
+    if (kurang.length && SpreadsheetApp.getActive().getSheetByName(SHEET.FOTO)) {
+      const temu = cariBarisMenurutKunci_(SHEET.FOTO, 'ID Item', kurang, true);
+      const simpan = {};
+      kurang.forEach(function (id) {
+        const row = temu.baris[id];
+        const data = row ? String(row[temu.tabel.kol.Data] || '') : '';
+        if (!data) return;
+        hasil[id] = data;
+        simpan[kunciCache(id)] = data;
+      });
+      try {
+        cache.putAll(simpan, 21600);
+      } catch (e) {
+        console.warn('Gagal menyimpan cache foto');
+      }
+    }
+    return hasil;
+  });
 }

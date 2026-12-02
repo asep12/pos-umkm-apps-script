@@ -92,7 +92,7 @@
     -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased;
   }
   [hidden] { display: none !important; }
-  h1, h2, h3 { margin: 0; line-height: 1.25; font-family: var(--font-judul); letter-spacing: -.01em; }
+  h1, h2, h3 { margin: 0; line-height: 1.25; font-family: var(--font-judul); letter-spacing: -.01em; text-wrap: balance; }
   h1 { font-size: 22px; }
   h2 { font-size: 17px; }
   button, input, select, textarea { font: inherit; color: inherit; }
@@ -130,7 +130,10 @@
   }
   input, select, textarea {
     min-height: 44px; padding: 8px 12px; border: 1px solid var(--garis); border-radius: 10px; background: var(--input);
+    color: var(--teks); /* select bawaan Windows mode gelap tidak mewarisi warna teks */
   }
+  /* Ketukan cepat berulang (kasir menambah qty) tidak dianggap zoom ketuk-dua-kali. */
+  button, a, label, summary, .kartu-produk, input[type="checkbox"] { touch-action: manipulation; }
   input::placeholder { color: var(--teks-redup); opacity: .8; }
   [aria-invalid="true"] { border-color: var(--bahaya) !important; background: var(--bahaya-muda); }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--utama); outline-offset: -1px; border-color: var(--utama); }
@@ -200,6 +203,7 @@
   }
   .menu-akun .info { padding: 10px 12px; border-bottom: 1px solid var(--garis); margin-bottom: 4px; font-size: 13px; color: var(--teks-redup); }
   .menu-akun .info b { display: block; color: var(--teks); font-size: 15px; }
+  .menu-akun .versi-akun { display: block; margin-top: 4px; font-size: 12px; }
   .menu-akun button {
     display: block; width: 100%; text-align: left; border: none; background: none; padding: 12px; border-radius: 8px; cursor: pointer;
   }
@@ -313,7 +317,7 @@
   .kartu-produk:active { transform: scale(.98); }
   .kartu-produk.habis { opacity: .5; }
   .gambar-produk, .inisial {
-    width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; object-fit: cover; background: var(--latar-2);
+    width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 10px; object-fit: cover; background: var(--latar-2);
   }
   /* --h (hue) diisi JS dari nama item: latar lembut + teks gelap bernada sama. */
   .inisial {
@@ -452,7 +456,20 @@
   .aksi-form { display: flex; gap: 8px; flex-wrap: wrap; }
   .aksi-form .tombol.utama { flex: 1; }
   .info-margin { font-size: 13px; color: var(--teks-redup); margin: -6px 0 12px; }
-  .pratinjau-foto { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; margin: -4px 0 12px; }
+  /* Foto item di form: pratinjau kotak + tombol unggah (input file di dalam label, kamera di HP). */
+  .bagian-foto { margin-bottom: 12px; }
+  .label-foto { display: block; font-weight: 600; font-size: 14px; color: var(--teks-redup); margin-bottom: 6px; }
+  .baris-foto { display: flex; align-items: center; gap: 14px; }
+  .kotak-foto { width: 96px; height: 96px; flex: none; border-radius: 14px; overflow: hidden; border: 1px solid var(--garis); background: var(--latar-2); }
+  .kotak-foto .gambar-produk, .kotak-foto .inisial { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; font-size: 26px; }
+  .aksi-foto { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .aksi-foto label.tombol { font-size: 14px; }
+  .tombol.teks.bahaya-teks { color: var(--bahaya-teks); }
+  #fi-status-foto { margin: 6px 0 0; min-height: 0; }
+  #fi-status-foto:empty { display: none; }
+  .link-foto { margin-top: 8px; }
+  .link-foto summary { cursor: pointer; color: var(--utama); font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+  .link-foto input { width: 100%; }
   @media (min-width: 900px) { [data-layar="form-item"] { max-width: 760px; } }
 
   .tabel-resep { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
@@ -783,6 +800,8 @@
     .kepala-keranjang .tombol.teks { padding: 0 8px; font-size: 14px; }
     .baris-diskon { grid-template-columns: auto 76px minmax(0, 1fr); }
     .baris-diskon input, .baris-diskon select { width: 100%; min-width: 0; }
+    /* Select sempit: kurangi ruang kosong sebelum panah agar teks pilihan ("Semua status") tidak terpotong. */
+    .dua-kolom > select, .alat .filter select { padding-inline: 10px 4px; }
   }
   .dua-kolom > .penuh { grid-column: 1 / -1; }
   @media (max-width: 520px) { #op-cari, #op-kategori { grid-column: 1 / -1; } }

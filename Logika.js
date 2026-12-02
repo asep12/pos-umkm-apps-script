@@ -104,7 +104,8 @@ function normalisasiItem_(input) {
   const tipe = String(input.tipe || '');
   if (TIPE.indexOf(tipe) === -1) throw galat_('VALIDASI', 'Tipe harus Barang, Bahan, atau Menu.');
   const foto = teksBersih_(input.foto, 500, 'Foto');
-  if (foto && !/^https:\/\/\S+$/.test(foto)) throw galat_('VALIDASI', 'URL foto harus diawali https://');
+  // "foto:<versi>" = penanda foto yang diunggah (datanya di sheet Foto_Item); selain itu harus URL https.
+  if (foto && !/^https:\/\/\S+$/.test(foto) && !/^foto:\d+$/.test(foto)) throw galat_('VALIDASI', 'URL foto harus diawali https://');
   const item = {
     id: input.id ? String(input.id) : '',
     kode: teksBersih_(input.kode, 50, 'Kode'),
@@ -926,4 +927,19 @@ function susunPerhatian_(d) {
   }
   const urutan = { bahaya: 0, peringatan: 1, info: 2 };
   return hasil.sort(function (a, b) { return urutan[a.tingkat] - urutan[b.tingkat]; });
+}
+
+// ---------- Foto item ----------
+
+/** Batas sel Google Sheets 50.000 karakter; sisakan ruang untuk apostrof pelindung. */
+const MAKS_DATA_FOTO = 48000;
+
+/** Data URL foto dari klien (sudah dikecilkan di browser). Hanya JPEG/WebP/PNG base64, ukuran dibatasi. */
+function validasiDataFoto_(dataUrl) {
+  const s = String(dataUrl || '');
+  if (!/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/.test(s)) {
+    throw galat_('VALIDASI', 'Berkas foto tidak valid. Pilih gambar JPG/PNG.');
+  }
+  if (s.length > MAKS_DATA_FOTO) throw galat_('VALIDASI', 'Foto terlalu besar setelah dikecilkan. Coba foto lain.');
+  return s;
 }

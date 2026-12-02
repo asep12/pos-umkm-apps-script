@@ -103,6 +103,18 @@ uji('Token palsu / kosong ditolak dengan SESI_HABIS', () => {
   galat(api('muatAwal', '00000000-0000-0000-0000-000000000000'), 'SESI_HABIS');
 });
 
+uji('Sesi tetap berlaku walau cache Apps Script dikosongkan; logout menghapus sesi', () => {
+  P.cache._map.clear(); // Google boleh membuang cache kapan saja
+  ok(api('muatAwal', token), 'sesi tidak hilang bersama cache');
+  const l = ok(api('login', 'admin', '481937'));
+  ok(api('logout', l.token));
+  galat(api('muatAwal', l.token), 'SESI_HABIS');
+  // Sesi kedaluwarsa dibuang saat ada login baru.
+  P.props.set('SESI_00000000-0000-0000-0000-00000000dead', JSON.stringify({ u: 'admin', r: 'Admin', exp: Date.now() - 1 }));
+  ok(api('logout', ok(api('login', 'admin', '481937')).token));
+  pastikan(!P.props.has('SESI_00000000-0000-0000-0000-00000000dead'), 'sesi basi dibersihkan');
+});
+
 uji('5x PIN salah -> terkunci, walau PIN benar', () => {
   for (let i = 0; i < 5; i++) galat(api('login', 'admin', '1111'), 'VALIDASI');
   galat(api('login', 'admin', '481937'), 'TERKUNCI');
@@ -764,6 +776,32 @@ uji('[F6] Beranda "Perlu tindakan": shift lupa ditutup & stok habis muncul, shif
   pastikan(p.every((x, i) => i === 0 || ['bahaya', 'peringatan', 'info'].indexOf(p[i - 1].tingkat) <= ['bahaya', 'peringatan', 'info'].indexOf(x.tingkat)), 'urut mendesak');
   ok(api('tutupShift', token, { idShift: s.id, kasFisik: 10000 }));
   pastikan(!ok(api('dashboard', token)).perhatian.some((x) => /Dewi/.test(x.judul)), 'hilang setelah ditutup');
+});
+
+uji('[F7] Foto item: unggah tersimpan di sheet Foto_Item, ambil (kasir), ganti, hapus; data tidak valid ditolak', () => {
+  const gula = barisData('Item').find((x) => x[kolom('Item', 'Nama')] === 'Gula Pasir 1 kg')[0];
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from('foto-uji-' + 'x'.repeat(300)).toString('base64');
+  galat(api('unggahFotoItem', token, gula, 'data:text/html;base64,PHNjcmlwdD4='), 'VALIDASI');
+  galat(api('unggahFotoItem', token, gula, 'data:image/jpeg;base64,' + 'A'.repeat(60000)), 'VALIDASI');
+  galat(api('unggahFotoItem', tokenSiti, gula, jpg), 'AKSES_DITOLAK');
+  const r = ok(api('unggahFotoItem', token, gula, jpg));
+  pastikan(/^foto:\d+$/.test(r.foto), 'penanda foto');
+  pastikan(P.sheet('Foto_Item'), 'sheet dibuat otomatis tanpa Setup Awal');
+  const item = ok(api('muatAwal', tokenSiti)).items.find((i) => i.id === gula);
+  sama(item.foto, r.foto, 'kasir melihat penanda');
+  sama(ok(api('ambilFotoItem', tokenSiti, [gula, 'ITM-9999']))[gula], jpg, 'kasir mengambil data');
+  // Ganti foto: versi naik, data baru (bukan dari cache lama), tetap satu baris.
+  const jpg2 = 'data:image/jpeg;base64,' + Buffer.from('foto-kedua').toString('base64');
+  const r2 = ok(api('unggahFotoItem', token, gula, jpg2));
+  pastikan(Number(r2.foto.slice(5)) > Number(r.foto.slice(5)), 'versi naik');
+  sama(ok(api('ambilFotoItem', tokenSiti, [gula]))[gula], jpg2, 'data baru');
+  sama(barisData('Foto_Item').filter((x) => x[0] === gula).length, 1, 'satu baris per item');
+  // Simpan item dengan penanda karangan tidak mengubah foto.
+  const lengkap = ok(api('listItem', token, { q: gula })).find((i) => i.id === gula);
+  sama(ok(api('simpanItem', token, Object.assign({}, lengkap, { foto: 'foto:1' }))).foto, r2.foto, 'penanda dari server');
+  ok(api('hapusFotoItem', token, gula));
+  sama(ok(api('muatAwal', tokenSiti)).items.find((i) => i.id === gula).foto, '', 'foto terhapus');
+  sama(ok(api('ambilFotoItem', tokenSiti, [gula])), {}, 'tidak ada data');
 });
 
 /** Token kasir kedua (dibuat sekali) untuk uji akses lintas kasir. */

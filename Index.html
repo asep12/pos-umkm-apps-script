@@ -88,7 +88,7 @@
         </button>
       </div>
       <div id="menu-akun" class="menu-akun" hidden>
-        <div class="info"><b id="akun-nama"></b><span id="akun-role"></span></div>
+        <div class="info"><b id="akun-nama"></b><span id="akun-role"></span><small id="akun-versi" class="versi-akun"></small></div>
         <button type="button" data-aksi="muat-ulang">Muat ulang data</button>
         <button type="button" data-aksi="printer">Printer struk</button>
         <button type="button" data-aksi="ganti-pin">Ganti PIN</button>
@@ -258,8 +258,21 @@
             <label>Stok minimum <input id="fi-stok-min" inputmode="decimal" placeholder="0"></label>
           </div>
           <label class="centang"><input id="fi-lacak" type="checkbox" checked> <span id="fi-label-lacak">Lacak stok</span></label>
-          <label>URL foto (opsional) <input id="fi-foto" type="url" maxlength="500" placeholder="https://…"></label>
-          <img id="fi-pratinjau-foto" class="pratinjau-foto" alt="" hidden>
+          <div class="bagian-foto" role="group" aria-labelledby="fi-judul-foto">
+            <span id="fi-judul-foto" class="label-foto">Foto (opsional)</span>
+            <div class="baris-foto">
+              <div id="fi-kotak-foto" class="kotak-foto"></div>
+              <div class="aksi-foto">
+                <label id="fi-label-file-foto" class="tombol kecil">Pilih / ambil foto<input id="fi-file-foto" type="file" accept="image/*" class="sr-only"></label>
+                <button id="fi-hapus-foto" class="tombol teks kecil bahaya-teks" type="button" hidden>Hapus foto</button>
+              </div>
+            </div>
+            <p id="fi-status-foto" class="bantu" role="status"></p>
+            <details id="fi-link-foto" class="link-foto">
+              <summary>Atau pakai link gambar</summary>
+              <input id="fi-foto" type="url" maxlength="500" placeholder="https://…" aria-label="Link gambar (https)">
+            </details>
+          </div>
           <div class="aksi-form">
             <button class="tombol utama" type="submit">Simpan item</button>
             <button id="fi-tombol-aktif" class="tombol bahaya" type="button" hidden></button>

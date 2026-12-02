@@ -107,14 +107,104 @@
     return ((kata[0] || '?')[0] + (kata[1] ? kata[1][0] : '')).toUpperCase();
   }
 
-  function gambarItem(item) {
-    const cadangan = h('div', { class: 'inisial', text: inisial(item.nama) });
-    cadangan.style.setProperty('--h', hueDariTeks(item.nama));
-    if (!/^https:\/\//.test(item.foto || '')) return cadangan;
-    const img = h('img', { class: 'gambar-produk', alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-    img.addEventListener('error', () => img.replaceWith(cadangan));
-    img.src = item.foto;
+  function kotakInisial(nama) {
+    const el = h('div', { class: 'inisial', text: inisial(nama) });
+    el.style.setProperty('--h', hueDariTeks(nama));
+    return el;
+  }
+
+  function imgProduk(src, cadangan) {
+    // width/height = rasio dasar agar tata letak tidak meloncat saat gambar selesai dimuat (ukuran asli diatur CSS).
+    const img = h('img', { class: 'gambar-produk', alt: '', width: 320, height: 240, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => img.replaceWith(cadangan || kotakInisial('?')));
+    img.src = src;
     return img;
+  }
+
+  /**
+   * Foto unggahan ("foto:<versi>", datanya di sheet Foto_Item) diambil bertahap & disimpan di browser,
+   * jadi tiap foto hanya diunduh sekali per perangkat. Selama belum ada, tampil inisial lalu diganti otomatis.
+   */
+  const Foto = (() => {
+    const mem = {};
+    const antre = new Set();
+    let jadwal = null;
+    const kunciLokal = (id) => 'pos_foto:' + id;
+    function dariLokal(id, ver) {
+      if (mem[id] && mem[id].v === ver) return mem[id].d;
+      try {
+        const o = JSON.parse(localStorage.getItem(kunciLokal(id)) || 'null');
+        if (o && o.v === ver) { mem[id] = o; return o.d; }
+      } catch (e) { /* penyimpanan browser tidak tersedia */ }
+      return null;
+    }
+    function simpan(id, ver, data) {
+      mem[id] = { v: ver, d: data };
+      try { localStorage.setItem(kunciLokal(id), JSON.stringify(mem[id])); } catch (e) { /* penuh: cukup di memori */ }
+      document.querySelectorAll('[data-foto="' + id + ':' + ver + '"]').forEach((el) => el.replaceWith(imgProduk(data, kotakInisial(el.textContent))));
+    }
+    async function kirim() {
+      jadwal = null;
+      const ids = Array.from(antre).slice(0, 24);
+      ids.forEach((id) => antre.delete(id));
+      if (!ids.length || !S.token) return;
+      try {
+        const hasil = await api('ambilFotoItem', ids);
+        const versi = {};
+        (S.produk || []).concat(S.semuaItem || []).forEach((i) => { versi[i.id] = String(i.foto || '').slice(5); });
+        Object.keys(hasil).forEach((id) => { if (versi[id]) simpan(id, versi[id], hasil[id]); });
+      } catch (g) { /* foto hanya pelengkap; inisial tetap tampil */ }
+      if (antre.size) jadwal = setTimeout(kirim, 50);
+    }
+    function minta(id) {
+      antre.add(id);
+      if (!jadwal) jadwal = setTimeout(kirim, 30);
+    }
+    return { dariLokal, simpan, minta };
+  })();
+
+  function gambarItem(item) {
+    const foto = String(item.foto || '');
+    const cadangan = kotakInisial(item.nama);
+    if (/^https:\/\//.test(foto)) return imgProduk(foto, cadangan);
+    if (!/^foto:\d+$/.test(foto)) return cadangan;
+    const ver = foto.slice(5);
+    const data = Foto.dariLokal(item.id, ver);
+    if (data) return imgProduk(data, cadangan);
+    cadangan.dataset.foto = item.id + ':' + ver;
+    Foto.minta(item.id);
+    return cadangan;
+  }
+
+  /** Kecilkan foto di browser (sisi terpanjang 360 px, JPEG) agar muat di satu sel Sheets (< 48.000 karakter). */
+  async function kompresFoto(berkas) {
+    if (!berkas || !/^image\//.test(berkas.type)) throw { pesan: 'Pilih berkas gambar (JPG/PNG).' };
+    const url = URL.createObjectURL(berkas);
+    try {
+      const img = await new Promise((ok, gagal) => {
+        const el = new Image();
+        el.onload = () => ok(el);
+        el.onerror = () => gagal({ pesan: 'Gambar tidak bisa dibaca. Coba foto lain.' });
+        el.src = url;
+      });
+      for (const sisi of [360, 280, 200]) {
+        const skala = Math.min(1, sisi / Math.max(img.naturalWidth, img.naturalHeight));
+        const kanvas = document.createElement('canvas');
+        kanvas.width = Math.max(1, Math.round(img.naturalWidth * skala));
+        kanvas.height = Math.max(1, Math.round(img.naturalHeight * skala));
+        const ctx = kanvas.getContext('2d');
+        ctx.fillStyle = '#fff'; // PNG transparan jadi latar putih, bukan hitam
+        ctx.fillRect(0, 0, kanvas.width, kanvas.height);
+        ctx.drawImage(img, 0, 0, kanvas.width, kanvas.height);
+        for (const mutu of [0.82, 0.72, 0.6, 0.5]) {
+          const data = kanvas.toDataURL('image/jpeg', mutu);
+          if (data.length <= 47000) return data;
+        }
+      }
+      throw { pesan: 'Foto terlalu rumit untuk dikecilkan. Coba foto lain.' };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   // ======================================================================
@@ -525,6 +615,8 @@
     $('#tombol-akun').setAttribute('aria-label', 'Akun: ' + namaUser);
     $('#akun-nama').textContent = namaUser;
     $('#akun-role').textContent = S.sesi.username + ' · ' + S.sesi.role;
+    // Stempel versi untuk semua peran: laporan "fitur tidak muncul" biasanya karena deployment lama masih tampil.
+    $('#akun-versi').textContent = 'Versi aplikasi ' + S.toko.versi;
     $$('[data-admin]').forEach((el) => { el.hidden = !isAdmin(); });
     // Ukuran kertas dipilih di dialog cetak; di sini hanya lebar area cetak (58mm -> 48mm, 80mm -> 72mm).
     S.gayaStruk = '@page { margin: 0; } @media print { #struk { width: ' +
@@ -3030,7 +3122,11 @@
     $('#fi-stok-kini').value = baru ? '' : angka(item.stok) + ' ' + item.satuan;
     $('#fi-stok-min').value = baru || !item.stokMin ? '' : angka(item.stokMin);
     $('#fi-lacak').checked = baru ? true : item.lacak;
-    $('#fi-foto').value = baru ? '' : item.foto;
+    $('#fi-foto').value = !baru && /^https:/.test(item.foto) ? item.foto : '';
+    $('#fi-link-foto').open = !!$('#fi-foto').value;
+    $('#fi-file-foto').value = '';
+    S.fotoBaru = null;
+    S.fotoHapus = false;
     $('#fi-pesan').textContent = '';
     $('#fi-tombol-aktif').hidden = baru;
     if (!baru) $('#fi-tombol-aktif').textContent = item.aktif ? 'Nonaktifkan' : 'Aktifkan';
@@ -3072,12 +3168,58 @@
     el.textContent = 'Laba ' + rupiah(jual - beli) + ' per ' + ($('#fi-satuan').value || 'pcs') + ' · margin ' + Math.round((jual - beli) / jual * 100) + '%';
   }
 
-  function perbaruiPratinjauFoto() {
+  /** Foto yang akan tersimpan bila form disimpan: unggahan baru > link > foto lama (kecuali dihapus). */
+  function fotoForm() {
     const url = $('#fi-foto').value.trim();
-    const img = $('#fi-pratinjau-foto');
-    if (/^https:\/\/\S+$/.test(url)) { img.src = url; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+    if (S.fotoBaru) return { jenis: 'baru' };
+    if (url) return { jenis: 'url', nilai: url };
+    const lama = S.itemDiedit ? String(S.itemDiedit.foto || '') : '';
+    if (!S.fotoHapus && /^foto:/.test(lama)) return { jenis: 'lama', nilai: lama };
+    return { jenis: 'kosong', nilai: '' };
   }
-  $('#fi-pratinjau-foto').addEventListener('error', (e) => { e.target.hidden = true; });
+
+  function perbaruiPratinjauFoto() {
+    const nama = $('#fi-nama').value || (S.itemDiedit && S.itemDiedit.nama) || '?';
+    const f = fotoForm();
+    let isi;
+    if (f.jenis === 'baru') isi = imgProduk(S.fotoBaru, kotakInisial(nama));
+    else if (f.jenis === 'url' && /^https:\/\/\S+$/.test(f.nilai)) isi = imgProduk(f.nilai, kotakInisial(nama));
+    else if (f.jenis === 'lama') isi = gambarItem({ id: S.itemDiedit.id, nama: nama, foto: f.nilai });
+    else isi = kotakInisial(nama);
+    $('#fi-kotak-foto').replaceChildren(isi);
+    $('#fi-hapus-foto').hidden = f.jenis === 'kosong';
+    $('#fi-label-file-foto').firstChild.textContent = f.jenis === 'kosong' ? 'Pilih / ambil foto' : 'Ganti foto';
+  }
+
+  $('#fi-file-foto').addEventListener('change', async (e) => {
+    const berkas = e.target.files && e.target.files[0];
+    if (!berkas) return;
+    const pesan = $('#fi-pesan');
+    pesan.textContent = '';
+    $('#fi-status-foto').textContent = 'Mengecilkan foto…';
+    try {
+      S.fotoBaru = await kompresFoto(berkas);
+      S.fotoHapus = false;
+      $('#fi-foto').value = '';
+      $('#fi-status-foto').textContent = 'Foto siap (' + Math.round(S.fotoBaru.length * 0.75 / 1024) + ' KB). Tersimpan saat Simpan item.';
+    } catch (g) {
+      $('#fi-status-foto').textContent = '';
+      pesan.textContent = (g && g.pesan) || 'Foto gagal diproses.';
+    }
+    e.target.value = '';
+    perbaruiPratinjauFoto();
+  });
+  $('#fi-hapus-foto').addEventListener('click', () => {
+    S.fotoBaru = null;
+    S.fotoHapus = true;
+    $('#fi-foto').value = '';
+    $('#fi-status-foto').textContent = 'Foto akan dihapus saat Simpan item.';
+    perbaruiPratinjauFoto();
+  });
+  $('#fi-foto').addEventListener('input', () => {
+    if ($('#fi-foto').value.trim()) S.fotoBaru = null;
+    $('#fi-status-foto').textContent = '';
+  });
 
   $('#fi-tipe').addEventListener('change', perbaruiTampilanTipe);
   ['#fi-harga-jual', '#fi-harga-beli'].forEach((s) => $(s).addEventListener('input', (e) => {
@@ -3087,6 +3229,7 @@
   }));
   $('#fi-satuan').addEventListener('input', perbaruiMargin);
   $('#fi-foto').addEventListener('change', perbaruiPratinjauFoto);
+  $('#fi-nama').addEventListener('change', perbaruiPratinjauFoto);
 
   $('#form-item').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -3108,12 +3251,31 @@
       stokMin: stokMin,
       lacak: $('#fi-lacak').checked,
       aktif: S.itemDiedit ? S.itemDiedit.aktif : true,
-      foto: $('#fi-foto').value,
+      foto: '',
     };
+    const f = fotoForm();
+    if (f.jenis === 'url' || f.jenis === 'lama') data.foto = f.nilai;
+    const fotoLama = S.itemDiedit ? String(S.itemDiedit.foto || '') : '';
+    const fotoBaru = f.jenis === 'baru' ? S.fotoBaru : null;
     denganTombol(e.submitter || $('#form-item button[type=submit]'), 'Menyimpan…', async () => {
       try {
         const hasil = await api('simpanItem', data);
         const baru = !S.itemDiedit;
+        try {
+          if (fotoBaru) {
+            const r = await api('unggahFotoItem', hasil.id, fotoBaru);
+            hasil.foto = r.foto;
+            Foto.simpan(hasil.id, r.foto.slice(5), fotoBaru);
+          } else if (/^foto:/.test(fotoLama) && !/^foto:/.test(data.foto)) {
+            await api('hapusFotoItem', hasil.id); // bersihkan data foto lama di sheet
+          }
+        } catch (g) {
+          simpanKeDaftarLokal(hasil);
+          S.itemDiedit = hasil;
+          if (!g.ditangani) pesan.textContent = 'Item tersimpan, tetapi foto gagal disimpan: ' + (g.pesan || 'coba lagi') + '. Tekan Simpan item untuk mencoba lagi.';
+          return;
+        }
+        S.fotoBaru = null;
         simpanKeDaftarLokal(hasil);
         toast(baru && hasil.tipe === 'Menu' ? 'Item tersimpan. Sekarang isi resepnya.' : 'Item tersimpan.', 'sukses');
         if (baru && hasil.tipe === 'Menu') bukaFormItem(hasil);

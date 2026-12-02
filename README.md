@@ -4,7 +4,7 @@ Aplikasi kasir (Point of Sales) untuk UMKM retail/sembako, F&B, atau campuran.
 Database Google Sheets, backend Apps Script, tampilan Web App yang nyaman di HP/tablet.
 **Satu Spreadsheet = satu toko.**
 
-Versi: **1.6.2 (Beranda "Perlu tindakan", impor item, nilai persediaan, label barcode, tampilan HP & aksesibilitas dipoles)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
+Versi: **1.7.0 (upload foto barang, Beranda "Perlu tindakan", impor item, nilai persediaan, label barcode, tampilan HP & aksesibilitas dipoles)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
 
 <p>
   <img src="docs/gambar/kasir-desktop.png" alt="Layar kasir di laptop: kartu produk dan keranjang" width="640">
@@ -201,6 +201,7 @@ Printer thermal Bluetooth (RawBT) direncanakan di Fase 4.
 - [ ] Buka **Bill** → **Buka & tambah/bayar** → tambah item → **Perbarui bill**; buka lagi → bayar → bill hilang dari daftar,
       sheet `Bill` berstatus Dibayar dengan No Nota, stok berkurang.
 - [ ] Dua HP membuka bill yang sama, keduanya menyimpan → yang kedua mendapat pesan "diubah di perangkat lain".
+- [ ] **Item › (pilih item) › Foto › Pilih / ambil foto** → foto besar dari kamera/galeri dikecilkan otomatis → **Simpan item** → foto tampil di kasir; buka di HP lain → foto ikut tampil. Sheet `Foto_Item` dibuat otomatis.
 - [ ] **Beranda › Perlu tindakan** → muncul stok menipis/habis, bill belum dibayar, dan kasir yang lupa ditutup dari hari sebelumnya; ketuk baris → langsung ke Stok › Menipis / Kas / daftar Bill.
 - [ ] **Item › Alat › Impor dari Excel / CSV** → salin beberapa baris dari Excel (dengan judul kolom) → **Pratinjau** (baris galat ditandai) → **Impor** → item baru muncul dengan barcode.
 - [ ] **Stok › Persediaan** → nilai modal di stok & per kategori.

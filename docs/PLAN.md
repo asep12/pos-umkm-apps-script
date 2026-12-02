@@ -188,5 +188,14 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
 - PIN Admin wajib 6 digit (`panjangPinMinimal_`), Admin lama dipaksa ganti; Kasir tetap 4–6 digit. Tes e2e: 59 skenario.
 - README: Cara C tanpa clasp, tangkapan layar (`docs/gambar/`). Pemindaian data sensitif seluruh riwayat git: bersih.
 
+## 5i. Upload foto & audit lanjutan (v1.7.0)
+- **Upload foto barang** (menggantikan "URL foto"; link tetap bisa lewat "Atau pakai link gambar"): dikecilkan di browser,
+  disimpan di sheet `Foto_Item` (ikut tersalin bersama Spreadsheet, tanpa izin Drive), di-cache server & `localStorage`.
+- **Sesi login pindah ke ScriptProperties** (pelajaran asep-workflow: CacheService bisa dibuang Google → kasir ter-logout).
+- Audit Web Interface Guidelines (Vercel): `touch-action: manipulation`, warna teks select mode gelap, `text-wrap: balance`
+  pada judul, ukuran gambar eksplisit, padding select sempit ("Semua status" tidak terpotong).
+- Stempel versi di menu akun (semua peran) untuk mengecek deployment lama.
+- Tes e2e: 61 skenario ([F7] foto, sesi tahan cache dikosongkan).
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

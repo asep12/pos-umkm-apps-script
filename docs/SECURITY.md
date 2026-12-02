@@ -26,7 +26,11 @@
 - PIN baru tidak boleh sama dengan PIN lama dan tidak boleh pola lemah (`000000`, `123456`, semua digit sama).
 
 ## 4. Sesi
-- Token `Utilities.getUuid()`, disimpan di `CacheService` script cache: `sesi:<token>` → `{u, r, gp}`; TTL 6 jam, diperpanjang saat aktif.
+- Token `Utilities.getUuid()`, disimpan di **ScriptProperties** `SESI_<token>` → `{u, r, exp}` (bukan CacheService: cache bisa
+  dibuang Google kapan saja sehingga kasir tiba-tiba ter-logout). Berlaku 12 jam tanpa aktivitas; logout menghapus; sesi
+  kedaluwarsa dibersihkan saat login. Role & status aktif tetap dibaca dari data pengguna terbaru setiap permintaan.
+- Foto unggahan: hanya `data:image/(jpeg|webp|png);base64,…` ≤ 48.000 karakter yang diterima (`validasiDataFoto_`), dirender
+  lewat `img.src` (bukan HTML), jadi tidak bisa menyisipkan skrip.
 - Klien menyimpan token di `sessionStorage` (hilang saat tab ditutup).
 - Setiap panggilan memeriksa ulang bahwa pengguna **masih Aktif** dan role terbaru (dari cache Pengguna berversi) — penonaktifan kasir langsung berlaku.
 - Role & username **selalu** dari sesi server, tidak pernah dari argumen klien.

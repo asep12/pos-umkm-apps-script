@@ -3,7 +3,7 @@
  * Kolom dipetakan berdasarkan nama header, bukan nomor kolom.
  */
 
-const VERSI = '1.6.2';
+const VERSI = '1.7.0';
 
 const SHEET = Object.freeze({
   ITEM: 'Item',
@@ -17,6 +17,7 @@ const SHEET = Object.freeze({
   KAS: 'Kas',
   SHIFT: 'Shift',
   BILL: 'Bill',
+  FOTO: 'Foto_Item',
 });
 
 // Sumber kebenaran header. Urutan hanya berlaku untuk sheet baru; kolom baru ditambah di ujung kanan.
@@ -33,6 +34,8 @@ const SKEMA = Object.freeze({
   Shift: ['ID', 'Kasir', 'Buka', 'Modal Awal', 'Tutup', 'Jumlah Transaksi', 'Penjualan Tunai', 'Penjualan Non Tunai',
     'Kas Masuk', 'Kas Keluar', 'Kas Seharusnya', 'Kas Fisik', 'Selisih', 'Status', 'Catatan'],
   Bill: ['ID', 'Nama', 'Items', 'Catatan', 'Status', 'Dibuat', 'Diperbarui', 'Kasir', 'No Nota'],
+  // Foto produk (data URL JPEG kecil) disimpan di Spreadsheet agar ikut tersalin bersama toko.
+  Foto_Item: ['ID Item', 'Data', 'Diperbarui'],
 });
 
 const CACHE_TTL = 600; // 10 menit
@@ -99,6 +102,42 @@ function telusuriMundur_(nama, fn, ukuranBlok) {
     }
   }
   return t;
+}
+
+/**
+ * Cari baris berdasarkan kolom kunci tanpa membaca seluruh sheet: baca kolom kunci saja (1 panggilan),
+ * lalu bila `ambilData`, baca blok baris min..maks yang cocok (1 panggilan). Untuk sheet berisi sel besar (Foto_Item).
+ * → { tabel (header saja), idx: {kunci: indeksData}, baris: {kunci: row} }
+ */
+function cariBarisMenurutKunci_(nama, kolomKunci, daftarKunci, ambilData) {
+  const t = bacaHeader_(nama);
+  const akhir = t.sheet.getLastRow();
+  const hasil = { tabel: t, idx: {}, baris: {} };
+  if (akhir < 2 || !daftarKunci.length) return hasil;
+  const dicari = {};
+  daftarKunci.forEach(function (k) { dicari[String(k)] = true; });
+  const kunci = t.sheet.getRange(2, t.kol[kolomKunci] + 1, akhir - 1, 1).getValues();
+  let min = Infinity;
+  let maks = -1;
+  kunci.forEach(function (r, i) {
+    const k = String(r[0]).trim();
+    if (dicari[k] && !(k in hasil.idx)) {
+      hasil.idx[k] = i;
+      min = Math.min(min, i);
+      maks = Math.max(maks, i);
+    }
+  });
+  if (ambilData && maks >= 0) {
+    const rows = t.sheet.getRange(min + 2, 1, maks - min + 1, t.lebar).getValues();
+    Object.keys(hasil.idx).forEach(function (k) { hasil.baris[k] = rows[hasil.idx[k] - min]; });
+  }
+  return hasil;
+}
+
+/** Pastikan sheet ada (dibuat dengan header SKEMA bila belum) tanpa harus menjalankan Setup Awal ulang. */
+function pastikanSheet_(nama) {
+  const ss = SpreadsheetApp.getActive();
+  if (!ss.getSheetByName(nama)) siapkanSheet_(ss, nama);
 }
 
 function keObjek_(tabel, row) {

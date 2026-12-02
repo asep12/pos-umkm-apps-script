@@ -1,9 +1,12 @@
 /**
- * Auth.js — login PIN, sesi di CacheService, batas percobaan, ganti PIN.
+ * Auth.js — login PIN, sesi di PropertiesService, batas percobaan, ganti PIN.
  * JANGAN menulis PIN, hash, salt, atau token ke log.
  */
 
-const SESI_TTL = 21600; // 6 jam (maksimum CacheService)
+// Sesi di PropertiesService, bukan CacheService: cache boleh dibuang Google kapan saja sehingga kasir
+// tiba-tiba "Sesi berakhir" di tengah jualan. Masa berlaku bergeser (diperpanjang saat dipakai).
+const SESI_TTL_MS = 12 * 3600 * 1000; // 12 jam tanpa aktivitas
+const SESI_PREFIX = 'SESI_';
 const MAKS_GAGAL_LOGIN = 5;
 const KUNCI_LOGIN_DETIK = 600; // 10 menit
 
@@ -15,7 +18,7 @@ function login(username, pin) {
 
 function logout(token) {
   return jalankan_(token, ROLE.KASIR, function (sesi) {
-    CacheService.getScriptCache().remove('sesi:' + sesi.token);
+    props_().deleteProperty(SESI_PREFIX + sesi.token);
     return true;
   }, { bolehGantiPin: true });
 }
@@ -64,6 +67,7 @@ function prosesLogin_(username, pin) {
   });
 
   const token = Utilities.getUuid();
+  bersihkanSesiKedaluwarsa_();
   simpanSesi_(token, { u: user.username, r: user.role });
   return Object.assign({ token: token }, dataSesi_({ u: user.username, r: user.role, nama: user.nama, gp: user.gantiPin }));
 }
@@ -161,7 +165,35 @@ function petaPengguna_() {
 }
 
 function simpanSesi_(token, isi) {
-  CacheService.getScriptCache().put('sesi:' + token, JSON.stringify(isi), SESI_TTL);
+  props_().setProperty(SESI_PREFIX + token, JSON.stringify({ u: isi.u, r: isi.r, exp: Date.now() + SESI_TTL_MS }));
+}
+
+function bacaSesi_(token) {
+  const mentah = props_().getProperty(SESI_PREFIX + token);
+  if (!mentah) return null;
+  try {
+    const isi = JSON.parse(mentah);
+    if (!(isi.exp > Date.now())) {
+      props_().deleteProperty(SESI_PREFIX + token);
+      return null;
+    }
+    return isi;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Hapus sesi kedaluwarsa (dipanggil saat login) agar Script Properties tidak penuh (batas 500 KB). */
+function bersihkanSesiKedaluwarsa_() {
+  const p = props_();
+  const semua = p.getProperties();
+  const sekarang = Date.now();
+  Object.keys(semua).forEach(function (k) {
+    if (k.indexOf(SESI_PREFIX) !== 0) return;
+    let exp = 0;
+    try { exp = JSON.parse(semua[k]).exp; } catch (e) { exp = 0; }
+    if (!(exp > sekarang)) p.deleteProperty(k);
+  });
 }
 
 /**
@@ -172,13 +204,11 @@ function cekSesi_(token, roleWajib, bolehGantiPin) {
   if (typeof token !== 'string' || !/^[0-9a-f-]{36}$/i.test(token)) {
     throw galat_('SESI_HABIS', 'Sesi berakhir. Silakan login kembali.');
   }
-  const cache = CacheService.getScriptCache();
-  const mentah = cache.get('sesi:' + token);
-  if (!mentah) throw galat_('SESI_HABIS', 'Sesi berakhir. Silakan login kembali.');
-  const isi = JSON.parse(mentah);
+  const isi = bacaSesi_(token);
+  if (!isi) throw galat_('SESI_HABIS', 'Sesi berakhir. Silakan login kembali.');
   const user = petaPengguna_()[isi.u];
   if (!user || !user.aktif) {
-    cache.remove('sesi:' + token);
+    props_().deleteProperty(SESI_PREFIX + token);
     throw galat_('SESI_HABIS', 'Akun tidak aktif. Hubungi Admin.');
   }
   const sesi = { token: token, u: user.username, r: user.role, nama: user.nama, gp: user.gantiPin };
@@ -186,7 +216,8 @@ function cekSesi_(token, roleWajib, bolehGantiPin) {
   if (roleWajib === ROLE.ADMIN && sesi.r !== ROLE.ADMIN) {
     throw galat_('AKSES_DITOLAK', 'Fitur ini hanya untuk Admin.');
   }
-  simpanSesi_(token, { u: sesi.u, r: sesi.r }); // perpanjang masa berlaku
+  // Perpanjang hanya bila sisa < separuh masa berlaku: menulis Properties tiap permintaan itu lambat & berkuota.
+  if (isi.exp - Date.now() < SESI_TTL_MS / 2 || isi.r !== sesi.r) simpanSesi_(token, { u: sesi.u, r: sesi.r });
   return sesi;
 }
 

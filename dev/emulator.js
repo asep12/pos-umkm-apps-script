@@ -156,7 +156,14 @@ function buatProyek(opsi) {
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => (props.has(k) ? props.get(k) : null),
-        setProperty: (k, v) => { props.set(k, String(v)); },
+        setProperty: (k, v) => {
+          // Batas asli: 9 KB per nilai, 500 KB total.
+          if (String(v).length > 9000) throw new Error('Argument too large: value');
+          props.set(k, String(v));
+        },
+        deleteProperty: (k) => { props.delete(k); },
+        getKeys: () => Array.from(props.keys()),
+        getProperties: () => Object.fromEntries(props),
       }),
     },
     Utilities: {
@@ -196,6 +203,7 @@ function buatProyek(opsi) {
     /** Jalankan kode server langsung (setara menjalankan dari editor/menu). */
     jalankan(kode) { return vm.runInContext(kode, ctx); },
     sheet(nama) { return ss.getSheetByName(nama); },
+    props,
   };
 }
 
