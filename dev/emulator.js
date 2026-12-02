@@ -11,7 +11,7 @@ const vm = require('vm');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
-const FILE_GS = ['Code.js', 'Db.js', 'Logika.js', 'Pengaturan.js', 'Auth.js', 'Item.js', 'Resep.js', 'Transaksi.js', 'Stok.js', 'Laporan.js', 'Kas.js', 'Bill.js', 'Contoh.js', 'Setup.js', 'Tes.js'];
+const FILE_GS = ['Code.js', 'Db.js', 'Logika.js', 'Pengaturan.js', 'Auth.js', 'Item.js', 'Resep.js', 'Transaksi.js', 'Stok.js', 'Laporan.js', 'Kas.js', 'Bill.js', 'Backup.js', 'Contoh.js', 'Setup.js', 'Tes.js'];
 
 function nilaiSel(v) {
   if (typeof v === 'string') {
@@ -96,6 +96,7 @@ function buatSpreadsheet() {
       sheets.splice(idx === undefined ? sheets.length : idx, 0, s);
       return s;
     },
+    getId: () => 'SS-EMULATOR',
     getUrl: () => 'https://docs.google.com/spreadsheets/d/EMULATOR/edit',
     getSheets: () => sheets.slice(),
     deleteSheet: (s) => { sheets.splice(sheets.indexOf(s), 1); },
@@ -134,6 +135,29 @@ function buatProyek(opsi) {
   const cache = buatCache();
   const props = new Map();
   let terkunci = false;
+  const triggers = [];
+  let idTrigger = 0;
+  // Drive tiruan: id -> berkas/folder. Waktu dibuat dimajukan 1 menit per berkas agar urutan pasti.
+  const drive = new Map();
+  let idDrive = 0;
+  let jam = Date.UTC(2026, 0, 1, 12, 0, 0);
+  function buatBerkasDrive(nama, folder, induk) {
+    const id = 'DRV-' + (++idDrive);
+    const b = {
+      id, nama, folder: !!folder, induk, sampah: false, dibuat: new Date(jam += 60000),
+      getId: () => id, getName: () => b.nama, getUrl: () => 'https://drive.google.com/' + (b.folder ? 'drive/folders/' : 'file/d/') + id,
+      isTrashed: () => b.sampah, setTrashed: (v) => { b.sampah = !!v; return b; }, getDateCreated: () => b.dibuat,
+      makeCopy: (n, f) => buatBerkasDrive(n, false, f || null),
+      getFiles: () => {
+        const a = Array.from(drive.values()).filter((x) => !x.folder && x.induk === b && !x.sampah);
+        let i = 0;
+        return { hasNext: () => i < a.length, next: () => a[i++] };
+      },
+    };
+    drive.set(id, b);
+    return b;
+  }
+  drive.set('SS-EMULATOR', { id: 'SS-EMULATOR', nama: 'POS', folder: false, makeCopy: (n, f) => buatBerkasDrive(n, false, f || null), getId: () => 'SS-EMULATOR' });
   const ctx = {
     console: o.diam ? { log() {}, warn() {}, error: (...a) => console.error('[server]', ...a) } : console,
     SpreadsheetApp: {
@@ -174,6 +198,30 @@ function buatProyek(opsi) {
       formatDate,
     },
     Session: { getScriptTimeZone: () => 'Asia/Jakarta' },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: (t) => { const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); },
+      newTrigger: (fn) => {
+        const d = { fn, jam: null, tz: null };
+        const b = {
+          timeBased: () => b, everyDays: () => b,
+          atHour: (j) => { d.jam = j; return b; },
+          inTimezone: (z) => { d.tz = z; return b; },
+          create: () => {
+            const uid = 'TRG-' + (++idTrigger);
+            const t = { getHandlerFunction: () => d.fn, getUniqueId: () => uid, detail: d };
+            triggers.push(t);
+            return t;
+          },
+        };
+        return b;
+      },
+    },
+    DriveApp: {
+      createFolder: (nama) => buatBerkasDrive(nama, true, null),
+      getFolderById: (id) => { const f = drive.get(id); if (!f || !f.folder) throw new Error('Exception: Unexpected error while getting the method or property getFolderById on object DriveApp.'); return f; },
+      getFileById: (id) => { const f = drive.get(id); if (!f) throw new Error('Exception: Unexpected error while getting the method or property getFileById on object DriveApp.'); return f; },
+    },
     HtmlService: {
       createHtmlOutput: (s) => ({ setWidth() { return this; }, setHeight() { return this; }, getContent: () => s }),
       createHtmlOutputFromFile: (n) => ({ getContent: () => fs.readFileSync(path.join(ROOT, n + '.html'), 'utf8') }),
@@ -189,7 +237,7 @@ function buatProyek(opsi) {
   }
 
   return {
-    ctx, ss, cache, props,
+    ctx, ss, cache, props, triggers, drive,
     /** Panggil seperti google.script.run: hanya fungsi publik, hasil ber-Date -> null. */
     panggilKlien(nama, args) {
       if (/_$/.test(nama) || typeof ctx[nama] !== 'function') throw new Error('Script function not found: ' + nama);

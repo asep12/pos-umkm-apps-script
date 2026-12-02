@@ -938,6 +938,64 @@ uji('[F12] Daftar belanja: item menipis dengan qty & biaya benar, stok aman tida
   galat(api('daftarBelanja', tokenKasirLain()), 'AKSES_DITOLAK');
 });
 
+uji('[F13] Backup otomatis: trigger tunggal, backup ke folder, rotasi, handler terlindungi, Kasir ditolak', () => {
+  const tkKasir = tokenKasirLain();
+  galat(api('aturBackup', tkKasir, { aktif: true }), 'AKSES_DITOLAK');
+  galat(api('backupSekarang', tkKasir), 'AKSES_DITOLAK');
+  galat(api('infoBackup', tkKasir), 'AKSES_DITOLAK');
+  galat(api('aturBackup', token, { aktif: true, simpan: 2 }), 'VALIDASI');
+  galat(api('aturBackup', token, { aktif: true, simpan: 61 }), 'VALIDASI');
+  sama(P.triggers.length, 0, 'belum ada trigger');
+
+  // Aktif dua kali tetap 1 trigger (jam 23, zona toko).
+  let i = ok(api('aturBackup', token, { aktif: true, simpan: 3 }));
+  i = ok(api('aturBackup', token, { aktif: true, simpan: 3 }));
+  sama(P.triggers.length, 1, 'tepat 1 trigger');
+  sama([P.triggers[0].getHandlerFunction(), P.triggers[0].detail.jam, P.triggers[0].detail.tz], ['jalankanBackupTerjadwal', 23, 'Asia/Jakarta']);
+  sama([i.aktif, i.simpan, i.terakhir], [true, 3, ''], 'info awal');
+  sama(P.props.get('BACKUP_TRIGGER_UID'), P.triggers[0].getUniqueId());
+
+  // Backup sekarang membuat file di folder.
+  i = ok(api('backupSekarang', token));
+  pastikan(/^https:\/\/drive\.google\.com\/drive\/folders\//.test(i.folderUrl), 'url folder');
+  sama(i.daftar.length, 1);
+  pastikan(/^Backup POS .+ \d{4}-\d\d-\d\d \d\d\.\d\d$/.test(i.daftar[0].nama), 'nama file: ' + i.daftar[0].nama);
+  pastikan(/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(i.terakhir), 'waktu terakhir string');
+  const folder = P.drive.get(P.props.get('BACKUP_FOLDER_ID'));
+  pastikan(/^Backup POS – /.test(folder.nama), 'nama folder: ' + folder.nama);
+
+  // Rotasi: simpan 3, buat 5 -> sisa 3 terbaru; berkas bukan buatan fitur tidak disentuh.
+  const asing = P.drive.get('SS-EMULATOR').makeCopy('Catatan pribadi', folder);
+  for (let n = 0; n < 4; n++) i = ok(api('backupSekarang', token));
+  const hidup = Array.from(P.drive.values()).filter((x) => !x.folder && x.induk === folder && !x.sampah && x.nama.startsWith('Backup POS '));
+  const disampah = Array.from(P.drive.values()).filter((x) => x.induk === folder && x.sampah);
+  sama(hidup.length, 3, 'sisa 3 backup');
+  sama(disampah.length, 2, '2 backup tertua ke sampah');
+  pastikan(!asing.sampah, 'berkas asing tidak disentuh');
+  sama(i.daftar.length, 3);
+
+  // Handler trigger: tanpa/dengan UID salah tidak melakukan apa-apa; dengan UID cocok membuat backup.
+  const sebelum = P.drive.size;
+  api('jalankanBackupTerjadwal');
+  api('jalankanBackupTerjadwal', {});
+  api('jalankanBackupTerjadwal', { triggerUid: 'TRG-LAIN' });
+  sama(P.drive.size, sebelum, 'handler tanpa UID cocok tidak membuat apa-apa');
+  api('jalankanBackupTerjadwal', { triggerUid: P.triggers[0].getUniqueId() });
+  sama(P.drive.size, sebelum + 1, 'handler dengan UID cocok membuat backup');
+
+  // Galat backup terjadwal dicatat, tidak dilempar.
+  P.jalankan("DriveApp.getFileById = function () { throw new Error('Drive gagal'); }");
+  api('jalankanBackupTerjadwal', { triggerUid: P.triggers[0].getUniqueId() });
+  pastikan(/Drive gagal/.test(ok(api('infoBackup', token)).galatTerakhir), 'galat tercatat');
+
+  // Nonaktif menghapus trigger.
+  i = ok(api('aturBackup', token, { aktif: false }));
+  sama([P.triggers.length, i.aktif, i.simpan], [0, false, 3]);
+  const sebelum2 = P.drive.size;
+  api('jalankanBackupTerjadwal', { triggerUid: 'TRG-2' });
+  sama(P.drive.size, sebelum2, 'handler nonaktif tidak jalan');
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);

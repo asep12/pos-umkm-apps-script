@@ -35,6 +35,7 @@ function onOpen() {
     .createMenu('POS')
     .addItem('Setup Awal', 'setupAwal')
     .addItem('Contoh Data', 'contohData')
+    .addItem('Izinkan & tes backup', 'izinkanDanTesBackup')
     .addSeparator()
     .addItem('Jalankan Tes Logika', 'jalankanTes')
     .addToUi();

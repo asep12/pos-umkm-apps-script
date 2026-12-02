@@ -3065,8 +3065,60 @@
     // Kredit pembuat (lisensi MIT) — jangan dihapus.
     $('#info-versi').replaceChildren('Versi aplikasi ' + S.toko.versi + ' · Dibuat oleh ',
       h('a', { href: 'https://www.threads.net/@asep94', target: '_blank', rel: 'noopener', text: '@asep94' }), ' (Threads) · Lisensi MIT');
+    muatBackup();
     await muatPengguna();
   }
+
+  // ---------- Backup otomatis (Admin) ----------
+  function renderBackup(b) {
+    $('#bk-aktif').checked = !!b.aktif;
+    $('#bk-simpan').value = String(b.simpan);
+    $('#bk-status').textContent = b.terakhir ? 'Backup terakhir: ' + b.terakhir : 'Belum ada backup.';
+    const galat = [];
+    if (b.perluIzin) galat.push('Izin Drive belum diberikan. Pemilik: buka Spreadsheet, menu POS › Izinkan & tes backup, lalu setujui sekali.');
+    if (b.galatTerakhir) galat.push('Galat terakhir: ' + b.galatTerakhir);
+    $('#bk-galat').textContent = galat.join(' ');
+    $('#bk-daftar').replaceChildren(...b.daftar.map((f) => h('div', { class: 'baris-backup' },
+      h('a', { href: f.url, target: '_blank', rel: 'noopener', text: f.nama }), h('small', { text: f.waktu }))));
+    const a = $('#bk-folder');
+    a.hidden = !b.folderUrl;
+    if (b.folderUrl) a.href = b.folderUrl;
+  }
+
+  async function muatBackup() {
+    try {
+      renderBackup(await api('infoBackup'));
+    } catch (g) {
+      tanganiGalat(g, $('#bk-galat'));
+    }
+  }
+
+  $('#bk-simpan-atur').addEventListener('click', (e) => {
+    const el = $('#bk-simpan');
+    const n = Number(el.value);
+    if (!Number.isInteger(n) || n < 3 || n > 60) { galatKolom($('#bk-galat'), el, 'Jumlah backup harus bilangan bulat 3–60.'); return; }
+    $('#bk-galat').textContent = '';
+    denganTombol(e.currentTarget, 'Menyimpan…', async () => {
+      try {
+        renderBackup(await api('aturBackup', { aktif: $('#bk-aktif').checked, simpan: n }));
+        toast('Pengaturan backup tersimpan.', 'sukses');
+      } catch (g) {
+        tanganiGalat(g, $('#bk-galat'));
+      }
+    });
+  });
+
+  $('#bk-sekarang').addEventListener('click', (e) => {
+    $('#bk-galat').textContent = '';
+    denganTombol(e.currentTarget, 'Membuat backup…', async () => {
+      try {
+        renderBackup(await api('backupSekarang'));
+        toast('Backup selesai.', 'sukses');
+      } catch (g) {
+        tanganiGalat(g, $('#bk-galat'));
+      }
+    });
+  });
 
   function isiFormAtur(t) {
     $('#at-nama').value = t.nama;
