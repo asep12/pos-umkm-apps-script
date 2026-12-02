@@ -1179,13 +1179,13 @@
 
   /** Pilih apa yang dicetak lewat kelas body; CSS @media print menyembunyikan sisanya. */
   function cetakDengan(mode, gayaKertas) {
-    document.body.classList.remove('cetak-struk', 'cetak-laporan', 'cetak-label');
+    document.body.classList.remove('cetak-struk', 'cetak-laporan', 'cetak-label', 'cetak-belanja');
     document.body.classList.add('cetak-' + mode);
     $('#gaya-kertas').textContent = gayaKertas || (mode === 'struk' ? S.gayaStruk : '@page { size: A4; margin: 12mm; }');
     // Beri waktu browser merender sebelum dialog cetak.
     setTimeout(() => window.print(), 60);
   }
-  window.addEventListener('afterprint', () => document.body.classList.remove('cetak-struk', 'cetak-laporan', 'cetak-label'));
+  window.addEventListener('afterprint', () => document.body.classList.remove('cetak-struk', 'cetak-laporan', 'cetak-label', 'cetak-belanja'));
 
   function cetakStruk(nota) {
     cetakTeksAtauHtml(nota.teks, isiStruk(nota));
@@ -1546,6 +1546,7 @@
     try {
       const d = await api('listStokMenipis');
       aturBadgeMenipis(d.length);
+      $('#buat-belanja').hidden = !d.length;
       if (!d.length) {
         wadah.replaceChildren(kosong('Semua stok aman.'));
         return;
@@ -1566,6 +1567,99 @@
       wadah.replaceChildren(galatMuat(g, 'Gagal memuat stok menipis.', tampilMenipis));
     }
   }
+
+  // ---------- Daftar belanja (modal) ----------
+  const bl = { baris: [], info: null };
+
+  const rpTeks = (n) => 'Rp ' + angka(bulatUang(n));
+  const biayaBelanja = (b) => bulatUang(b.qty * b.hargaBeli);
+  const ketBiaya = (b) => (b.hargaBeli > 0 ? '± ' + rupiah(biayaBelanja(b)) : 'Harga beli belum diisi');
+
+  /** Cermin teksDaftarBelanja_ (Logika.js) untuk baris yang dicentang dan jumlah yang diubah. */
+  function teksBelanja() {
+    const pilih = bl.baris.filter((b) => b.pilih && b.qty > 0);
+    const teks = ['Daftar belanja – ' + (bl.info.namaToko || 'Toko') + ' – ' + bl.info.tanggal, ''];
+    pilih.forEach((b) => teks.push('- ' + b.nama + ': ' + angka(b.qty) + (b.satuan ? ' ' + b.satuan : '') +
+      (b.hargaBeli > 0 ? ' (± ' + rpTeks(biayaBelanja(b)) + ')' : '')));
+    teks.push('', 'Perkiraan total: ' + rpTeks(pilih.reduce((s, b) => s + biayaBelanja(b), 0)));
+    return teks.join('\n');
+  }
+
+  function perbaruiBelanja() {
+    const pilih = bl.baris.filter((b) => b.pilih && b.qty > 0);
+    $('#bl-total').textContent = rupiah(pilih.reduce((s, b) => s + biayaBelanja(b), 0));
+    const teks = pilih.length ? teksBelanja() : '';
+    $('#bl-teks').value = teks;
+    $('#bl-wa').href = 'https://wa.me/?text=' + encodeURIComponent(teks);
+    ['#bl-salin', '#bl-cetak'].forEach((s) => { $(s).disabled = !pilih.length; });
+    $('#bl-wa').setAttribute('aria-disabled', pilih.length ? 'false' : 'true');
+    $('#bl-wa').style.pointerEvents = pilih.length ? '' : 'none';
+    $('#bl-wa').style.opacity = pilih.length ? '' : '.55';
+  }
+
+  function renderBelanja() {
+    const wadah = $('#bl-daftar');
+    wadah.replaceChildren(...bl.baris.map((b) => {
+      const biaya = h('div', { class: 'bl-biaya', text: ketBiaya(b) });
+      const cek = h('input', {
+        type: 'checkbox', checked: b.pilih, 'aria-label': 'Beli ' + b.nama,
+        onchange: (e) => { b.pilih = e.target.checked; perbaruiBelanja(); },
+      });
+      const qty = h('input', {
+        type: 'text', inputmode: 'decimal', value: String(b.qty).replace('.', ','), 'aria-label': 'Jumlah ' + b.nama,
+        oninput: (e) => {
+          const n = Number(String(e.target.value).replace(',', '.'));
+          b.qty = Number.isFinite(n) && n > 0 ? bulatQty(n) : 0;
+          biaya.textContent = ketBiaya(b);
+          perbaruiBelanja();
+        },
+      });
+      return h('div', { class: 'kartu-log bl-baris' },
+        h('label', { class: 'centang' }, cek),
+        h('div', { class: 'bl-nama' }, h('b', { text: b.nama }),
+          h('small', { text: 'Stok ' + angka(b.stok) + ' / min ' + angka(b.stokMin) + ' ' + b.satuan })),
+        h('div', { class: 'bl-qty' }, qty, h('span', { text: b.satuan })),
+        biaya);
+    }));
+    perbaruiBelanja();
+  }
+
+  $('#buat-belanja').addEventListener('click', async (e) => {
+    await denganTombol(e.currentTarget, 'Menyiapkan…', async () => {
+      try {
+        const d = await api('daftarBelanja');
+        if (!d.baris.length) {
+          toast('Semua stok aman.', 'sukses');
+          return;
+        }
+        bl.info = d.info;
+        bl.baris = d.baris.map((b) => Object.assign({ pilih: true }, b));
+        $('#bl-teks').hidden = true;
+        renderBelanja();
+        $('#modal-belanja').hidden = false;
+      } catch (g) {
+        tanganiGalat(g);
+      }
+    });
+  });
+  $('#tutup-belanja').addEventListener('click', () => { $('#modal-belanja').hidden = true; });
+  $('#bl-salin').addEventListener('click', async () => {
+    const teks = $('#bl-teks').value;
+    try {
+      await navigator.clipboard.writeText(teks);
+      toast('Daftar belanja disalin.', 'sukses');
+    } catch (e) {
+      // Clipboard bisa diblokir di iframe: tampilkan kotak teks agar bisa disalin manual.
+      $('#bl-teks').hidden = false;
+      $('#bl-teks').select();
+      toast('Salin manual dari kotak teks.', 'sukses');
+    }
+  });
+  $('#bl-cetak').addEventListener('click', () => {
+    $('#belanja-cetak').textContent = $('#bl-teks').value;
+    $('#modal-belanja').hidden = true;
+    cetakDengan('belanja');
+  });
 
   // ======================================================================
   // Riwayat harga (form item, Admin)

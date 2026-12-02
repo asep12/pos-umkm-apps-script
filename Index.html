@@ -395,6 +395,7 @@
         </div>
 
         <div data-tab-isi="menipis" hidden>
+          <button id="buat-belanja" class="tombol utama" type="button" style="margin-bottom:10px" hidden>Buat daftar belanja</button>
           <div id="daftar-menipis" class="tumpuk"></div>
         </div>
 
@@ -852,6 +853,26 @@
     </div>
   </div>
   <div id="label-cetak" class="label-cetak" aria-hidden="true"></div>
+
+  <!-- ================= MODAL DAFTAR BELANJA ================= -->
+  <div id="modal-belanja" class="modal" hidden>
+    <div class="isi-modal lebar" role="dialog" aria-modal="true" aria-labelledby="judul-belanja">
+      <div class="kepala-modal">
+        <h2 id="judul-belanja">Daftar belanja</h2>
+        <button id="tutup-belanja" class="tombol ikon teks" type="button" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p class="bantu" style="margin-top:0">Jumlah disarankan agar stok kembali ke 2× minimum. Centang yang mau dibeli dan ubah jumlahnya bila perlu.</p>
+      <div id="bl-daftar" class="tumpuk"></div>
+      <div class="total-besar"><small>Perkiraan total (harga beli terakhir)</small><b id="bl-total">Rp 0</b></div>
+      <div class="aksi-form">
+        <button id="bl-salin" class="tombol" type="button">Salin teks</button>
+        <a id="bl-wa" class="tombol" href="https://wa.me/" target="_blank" rel="noopener">Bagikan ke WhatsApp</a>
+        <button id="bl-cetak" class="tombol" type="button">Cetak</button>
+      </div>
+      <textarea id="bl-teks" class="bl-teks" rows="6" readonly aria-label="Teks daftar belanja" hidden></textarea>
+    </div>
+  </div>
+  <div id="belanja-cetak" class="belanja-cetak" aria-hidden="true"></div>
 
   <datalist id="daftar-kategori"></datalist>
   <datalist id="daftar-satuan">

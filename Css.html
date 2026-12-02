@@ -789,6 +789,14 @@
   .baris-label .kode { font-size: 12px; color: var(--teks-redup); font-family: ui-monospace, Consolas, monospace; }
   @media (max-width: 520px) { .baris-label .kode { display: none; } .baris-label { grid-template-columns: 22px minmax(0, 1fr) auto; } }
   .label-cetak { display: none; }
+  .belanja-cetak { display: none; }
+  .bl-baris { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; }
+  .bl-baris .bl-nama { min-width: 0; overflow-wrap: anywhere; }
+  .bl-baris .bl-nama small { display: block; color: var(--teks-redup); }
+  .bl-baris .bl-qty { display: flex; align-items: center; gap: 6px; }
+  .bl-baris .bl-qty input { width: 72px; text-align: right; }
+  .bl-baris .bl-biaya { grid-column: 2 / 4; text-align: right; color: var(--teks-redup); font-size: 14px; }
+  .bl-teks { width: 100%; margin-top: 10px; font-family: inherit; font-size: 14px; }
 
   /* ---------- Beranda: Perlu tindakan ---------- */
   .perhatian { margin-bottom: 14px; }
@@ -906,6 +914,8 @@
     body.cetak-laporan .grafik .g-batang { fill: #444; }
 
     /* Label harga & barcode: A4 = stiker 3 kolom (±63 × 38 mm), thermal = 1 kolom 48 mm. */
+    body.cetak-belanja > *:not(#belanja-cetak) { display: none !important; }
+    body.cetak-belanja #belanja-cetak { display: block !important; color: #000; font-size: 13pt; line-height: 1.5; white-space: pre-wrap; }
     body.cetak-label > *:not(#label-cetak) { display: none !important; }
     body.cetak-label #label-cetak { display: grid !important; color: #000; }
     #label-cetak.a4 { grid-template-columns: repeat(3, 1fr); }

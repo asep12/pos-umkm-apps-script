@@ -30,6 +30,16 @@ function listStokMenipis(token) {
   });
 }
 
+/** Daftar belanja dari item menipis: {baris, total, info:{namaToko,tanggal}, teks}. */
+function daftarBelanja(token) {
+  return jalankan_(token, ROLE.ADMIN, function () {
+    const atur = bacaPengaturan_();
+    const info = { namaToko: String(atur.NAMA_USAHA || ''), tanggal: Utilities.formatDate(new Date(), zonaWaktu_(atur), 'dd/MM/yyyy') };
+    const daftar = susunDaftarBelanja_(daftarItemCache_().filter(stokMenipis_));
+    return { baris: daftar.baris, total: daftar.total, info: info, teks: teksDaftarBelanja_(daftar, info) };
+  });
+}
+
 // ---------- Internal ----------
 
 function prosesStokMasuk_(sesi, d) {
