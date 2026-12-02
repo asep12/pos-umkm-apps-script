@@ -448,9 +448,10 @@ function ringkasPenjualan_(trx, detail, rentang) {
     if (!lunas[d.noNota]) return;
     const hpp = bulatUang_(d.hpp * d.qty);
     hppNota[d.noNota] = (hppNota[d.noNota] || 0) + hpp;
-    const it = perItem[d.idItem] || (perItem[d.idItem] = { idItem: d.idItem, nama: d.nama, qty: 0, omzet: 0, laba: 0 });
+    const it = perItem[d.idItem] || (perItem[d.idItem] = { idItem: d.idItem, nama: d.nama, qty: 0, omzet: 0, hpp: 0, laba: 0 });
     it.qty = bulatQty_(it.qty + d.qty);
     it.omzet += d.subtotal;
+    it.hpp += hpp;
     it.laba += d.subtotal - hpp;
   });
 
@@ -501,7 +502,23 @@ function ringkasPenjualan_(trx, detail, rentang) {
   r.perJam = jam;
   r.terlaris = Object.keys(perItem).map(function (id) { return perItem[id]; })
     .sort(function (a, b) { return b.qty - a.qty || b.omzet - a.omzet; });
+  r.perItem = rincianPerItem_(perItem, 200);
   return r;
+}
+
+/**
+ * Rincian laba per item dari peta {idItem: {idItem, nama, qty, omzet, hpp, laba}}.
+ * Margin = laba / omzet item (null bila omzet 0), laba sebelum diskon nota. Urut laba terbesar; dipotong `batas`.
+ */
+function rincianPerItem_(perItem, batas) {
+  return Object.keys(perItem).map(function (id) {
+    const it = perItem[id];
+    return {
+      idItem: it.idItem, nama: it.nama, qty: it.qty, omzet: it.omzet, hpp: it.hpp, laba: it.laba,
+      margin: it.omzet > 0 ? Math.round((it.laba / it.omzet) * 1000) / 1000 : null,
+    };
+  }).sort(function (a, b) { return b.laba - a.laba || b.omzet - a.omzet || (a.nama < b.nama ? -1 : 1); })
+    .slice(0, batas || 200);
 }
 
 // ---------- Struk teks (printer thermal ESC/POS lewat RawBT) ----------

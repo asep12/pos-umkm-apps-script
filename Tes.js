@@ -285,6 +285,29 @@ function daftarKasusTes_() {
       samaDengan_([r.perJam[9].jumlah, r.perJam[14].jumlah], [2, 0]);
       samaDengan_(r.terlaris.map(function (t) { return [t.idItem, t.qty, t.omzet]; }), [['I1', 3, 24000], ['I2', 1.5, 6000]]);
     },
+    'rincianPerItem_: HPP, laba, margin, urutan, batas': function () {
+      const peta = {
+        A: { idItem: 'A', nama: 'Kopi', qty: 3, omzet: 24000, hpp: 9000, laba: 15000 },
+        B: { idItem: 'B', nama: 'Roti', qty: 1.5, omzet: 6000, hpp: 6500, laba: -500 },
+        C: { idItem: 'C', nama: 'Gratis', qty: 1, omzet: 0, hpp: 0, laba: 0 },
+      };
+      const r = rincianPerItem_(peta, 200);
+      samaDengan_(r.map(function (x) { return [x.idItem, x.hpp, x.laba, x.margin]; }),
+        [['A', 9000, 15000, 0.625], ['C', 0, 0, null], ['B', 6500, -500, -0.083]]);
+      samaDengan_(rincianPerItem_(peta, 1).length, 1);
+    },
+    'ringkasPenjualan_ menghasilkan perItem tanpa nota batal': function () {
+      const trx = [
+        { noNota: 'A', hari: '2026-09-26', jam: 9, kasir: 'b', metode: 'Tunai', status: 'Lunas', subtotal: 10000, diskon: 0, pajak: 0, total: 10000 },
+        { noNota: 'C', hari: '2026-09-26', jam: 9, kasir: 'b', metode: 'Tunai', status: 'Batal', subtotal: 5000, diskon: 0, pajak: 0, total: 5000 },
+      ];
+      const detail = [
+        { noNota: 'A', idItem: 'I1', nama: 'Kopi', qty: 2, subtotal: 10000, hpp: 2000 },
+        { noNota: 'C', idItem: 'I1', nama: 'Kopi', qty: 9, subtotal: 5000, hpp: 2000 },
+      ];
+      const r = ringkasPenjualan_(trx, detail, { dari: '2026-09-26', sampai: '2026-09-26' });
+      samaDengan_(r.perItem.map(function (x) { return [x.idItem, x.qty, x.omzet, x.hpp, x.laba, x.margin]; }), [['I1', 2, 10000, 4000, 6000, 0.6]]);
+    },
     'ringkasPenjualan_ rentang kosong tetap punya semua hari': function () {
       const r = ringkasPenjualan_([], [], { dari: '2026-09-21', sampai: '2026-09-27' });
       samaDengan_([r.jumlah, r.margin, r.rataRata, r.perHari.length, r.terlaris.length], [0, null, 0, 7, 0]);

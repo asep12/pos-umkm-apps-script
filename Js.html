@@ -1936,6 +1936,8 @@
         d.terlaris.map((t, i) => [String(i + 1), t.nama, angka(t.qty), rupiah(t.omzet), rupiah(t.laba)]))
       : h('p', { class: 'bantu', style: 'margin:0', text: 'Belum ada penjualan pada periode ini.' }));
 
+    renderLabaItem();
+
     daftarBar($('#lp-metode'), d.perMetode.map((m) => ({ nama: m.metode, nilai: m.total, catatan: angka(m.jumlah) + ' transaksi' })),
       rupiah, 'Belum ada penjualan pada periode ini.');
     $('#lp-kasir').replaceChildren(d.perKasir.length
@@ -1943,6 +1945,33 @@
         d.perKasir.map((k) => [k.nama, angka(k.jumlah), rupiah(k.total)]))
       : h('p', { class: 'bantu', style: 'margin:0', text: 'Belum ada transaksi.' }));
   }
+
+  const URUT_ITEM = {
+    laba: (a, b) => b.laba - a.laba,
+    qty: (a, b) => b.qty - a.qty || b.omzet - a.omzet,
+    omzet: (a, b) => b.omzet - a.omzet,
+    // Margin kosong (omzet 0) di akhir; yang paling rendah/negatif di atas.
+    margin: (a, b) => (a.margin === null) - (b.margin === null) || (a.margin - b.margin),
+  };
+
+  function renderLabaItem() {
+    const wadah = $('#lp-per-item');
+    const daftar = (S.laporan && S.laporan.perItem) || [];
+    if (!daftar.length) {
+      wadah.replaceChildren(h('p', { class: 'bantu', style: 'margin:0', text: 'Belum ada penjualan pada periode ini.' }));
+      return;
+    }
+    const urut = daftar.slice().sort(URUT_ITEM[$('#lp-urut-item').value] || URUT_ITEM.laba);
+    const tandai = (x) => (x.margin === null ? '' : x.margin < 0 ? 'RUGI' : x.margin < 0.2 ? 'Rendah' : '');
+    wadah.replaceChildren(tabelData(
+      [{ judul: '#' }, { judul: 'Item' }, { judul: 'Kategori' }, { judul: 'Qty', kanan: true }, { judul: 'Omzet', kanan: true },
+        { judul: 'HPP', kanan: true }, { judul: 'Laba', kanan: true }, { judul: 'Margin', kanan: true }, { judul: 'Catatan' }],
+      urut.map((x, i) => [String(i + 1), x.nama, x.kategori || x.tipe || '-', angka(x.qty), rupiah(x.omzet), rupiah(x.hpp), rupiah(x.laba),
+        x.margin === null ? '-' : persen(x.margin), tandai(x)])));
+    $$('tbody tr', wadah).forEach((tr, i) => { if (tandai(urut[i])) tr.classList.add('baris-galat'); });
+  }
+
+  $('#lp-urut-item').addEventListener('change', renderLabaItem);
 
   $('#lp-tabel-hari').addEventListener('click', (e) => {
     const isi = $('#lp-tabel-hari-isi');

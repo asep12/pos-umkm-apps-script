@@ -861,6 +861,33 @@ function tokenKasirLain() {
   return l.token;
 }
 
+uji('[F11] Laporan laba per item cocok dengan sheet, nota batal tidak terhitung', () => {
+  const kd = (n) => kolom('Detail', n);
+  const nota = new Set(barisData('Transaksi').filter((r) => r[kolom('Transaksi', 'Status')] !== 'Batal').map((r) => r[0]));
+  const m = {};
+  barisData('Detail').filter((r) => nota.has(r[0])).forEach((r) => {
+    const x = m[r[kd('ID Item')]] || (m[r[kd('ID Item')]] = { qty: 0, omzet: 0, hpp: 0 });
+    x.qty += r[kd('Qty')];
+    x.omzet += r[kd('Subtotal')];
+    x.hpp += Math.round(r[kd('HPP Satuan')] * r[kd('Qty')]);
+  });
+  const r = ok(api('laporanRingkas', token, {}));
+  sama(r.perItem.length, Object.keys(m).length, 'semua item terjual');
+  pastikan(r.perItem.length >= r.terlaris.length, 'perItem mencakup terlaris');
+  r.perItem.forEach((x) => {
+    const e = m[x.idItem];
+    pastikan(e, 'item ' + x.idItem + ' hanya dari nota tidak batal');
+    sama([Math.round(x.qty * 1000) / 1000, x.omzet, x.hpp, x.laba], [Math.round(e.qty * 1000) / 1000, e.omzet, e.hpp, e.omzet - e.hpp], x.idItem);
+    sama(x.margin, x.omzet > 0 ? Math.round(((x.omzet - x.hpp) / x.omzet) * 1000) / 1000 : null, 'margin ' + x.idItem);
+    pastikan(typeof x.kategori === 'string' && typeof x.tipe === 'string', 'kategori & tipe string');
+  });
+  const ekspor = ok(api('eksporLaporan', token, {}));
+  const isi = P.sheet(ekspor.nama).getDataRange().getValues();
+  const i = isi.findIndex((row) => row[0] === 'Item' && row[4] === 'Laba');
+  pastikan(i > 0, 'bagian Laba per item di sheet ekspor');
+  sama(isi[i + 1].length, 6);
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);

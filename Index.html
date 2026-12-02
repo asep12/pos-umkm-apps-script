@@ -530,6 +530,21 @@
             <div class="kepala-kartu"><h2>Produk terlaris</h2><small>10 teratas menurut qty</small></div>
             <div id="lp-terlaris" class="tabel-gulung"></div>
           </div>
+          <div class="kartu lebar">
+            <div class="kepala-kartu">
+              <h2>Laba per menu &amp; barang</h2>
+              <label class="no-print urut-laba">Urutkan
+                <select id="lp-urut-item">
+                  <option value="laba">Paling untung (laba)</option>
+                  <option value="qty">Paling laku (qty)</option>
+                  <option value="omzet">Omzet terbesar</option>
+                  <option value="margin">Margin terendah</option>
+                </select>
+              </label>
+            </div>
+            <div id="lp-per-item" class="tabel-gulung"></div>
+            <p class="bantu" style="margin:8px 0 0">Laba sebelum diskon nota (diskon dicatat per nota, bukan per item). Margin = laba ÷ omzet item. Maksimal 200 item.</p>
+          </div>
           <div class="kartu">
             <div class="kepala-kartu"><h2>Metode bayar</h2></div>
             <div id="lp-metode" class="daftar-bar"></div>
