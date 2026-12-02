@@ -460,6 +460,21 @@
           <p id="at-pesan" class="pesan-galat" role="alert"></p>
         </form>
 
+        <div class="kartu" id="kartu-backup">
+          <h2 style="margin-bottom:6px">Backup otomatis</h2>
+          <p class="bantu">Salinan Spreadsheet toko disimpan tiap malam (±23.00) ke Google Drive pemilik.</p>
+          <label class="centang" style="min-height:44px"><input id="bk-aktif" type="checkbox"> Backup harian aktif</label>
+          <label>Jumlah backup disimpan (3–60) <input id="bk-simpan" inputmode="numeric" maxlength="2" placeholder="14"></label>
+          <div class="aksi-backup">
+            <button id="bk-simpan-atur" class="tombol" type="button">Simpan</button>
+            <button id="bk-sekarang" class="tombol utama" type="button">Backup sekarang</button>
+          </div>
+          <p id="bk-status" class="bantu" style="margin:10px 0 0"></p>
+          <p id="bk-galat" class="pesan-galat" role="alert"></p>
+          <div id="bk-daftar" class="tumpuk"></div>
+          <a id="bk-folder" class="tautan-backup" target="_blank" rel="noopener" hidden>Buka folder backup</a>
+        </div>
+
         <div class="kartu">
           <div class="kepala-form">
             <h2 style="flex:1">Pengguna</h2>
