@@ -668,6 +668,21 @@
   .tabel-data td { padding: 9px 10px; border-bottom: 1px solid var(--garis); white-space: nowrap; }
   .tabel-data .kanan { text-align: right; font-variant-numeric: tabular-nums; }
   .urut-laba { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--teks-redup); }
+  .kepala-laba { flex-wrap: wrap; align-items: center; }
+  @media (max-width: 520px) { .kepala-laba .urut-laba { width: 100%; } .kepala-laba .urut-laba select { flex: 1; min-width: 0; } }
+  .daftar-laba { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .kartu-laba { border: 1px solid var(--garis); border-radius: 12px; padding: 10px 12px; display: grid; gap: 3px; }
+  .kartu-laba.rugi { border-color: color-mix(in srgb, var(--bahaya) 45%, var(--garis)); background: var(--bahaya-muda); }
+  .kartu-laba .atas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kartu-laba .nama { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kartu-laba .lencana { margin: 0; flex: none; }
+  .lencana.rugi { background: var(--bahaya-muda); color: var(--bahaya-teks); }
+  .kartu-laba .tengah { font-size: 14px; color: var(--teks-redup); font-variant-numeric: tabular-nums; }
+  .kartu-laba .tengah b { color: var(--teks); }
+  .kartu-laba .bawah { font-size: 12.5px; color: var(--teks-redup); font-variant-numeric: tabular-nums; }
+  /* Cetak dari HP: tetap pakai tabel lengkap. */
+  @media print { .tabel-laba.hanya-desktop { display: block !important; } .daftar-laba { display: none !important; } }
+  a.tombol { text-decoration: none; color: inherit; justify-content: center; }
   .urut-laba select { font-size: 14px; }
   .tabel-data tr:last-child td { border-bottom: none; }
   .tabel-data tfoot td { font-weight: 700; border-top: 1px solid var(--garis); }

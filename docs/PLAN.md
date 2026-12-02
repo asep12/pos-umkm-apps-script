@@ -217,5 +217,14 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
 - Saringan bahan bisa dimatikan ("Tampilkan semua bahan & barang"); bahan yang sudah ada di resep selalu terbaca.
 - Tes e2e: 63 skenario ([F9] golongan).
 
+## 5l. Empat fitur (v1.10.0, dikerjakan agen Sonnet, digabung & ditinjau)
+- Porsi tersedia di kasir (`porsiTersedia_`, cache `resep`), laporan laba per item (`perItem`, `rincianPerItem_`;
+  HP = kartu ringkas, cetak = tabel), daftar belanja (`daftarBelanja`, `susunDaftarBelanja_`, `teksDaftarBelanja_`),
+  backup otomatis harian (Backup.js: `aturBackup`, `backupSekarang`, `infoBackup`, trigger `jalankanBackupTerjadwal`).
+- **Backup menambah scope `drive` + `script.scriptapp`**: pemilik WAJIB menjalankan POS › Izinkan & tes backup di
+  Spreadsheet sebelum deployment baru, kalau tidak Web App gagal. `e.triggerUid` perlu diuji di Google.
+- TODO dokumen: rinci API baru di API.md & SECURITY.md (scope drive), ARCHITECTURE (Backup.js, cetak-belanja).
+- Tes e2e: 67 skenario.
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

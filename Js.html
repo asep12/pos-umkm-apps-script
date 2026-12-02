@@ -2071,12 +2071,24 @@
     }
     const urut = daftar.slice().sort(URUT_ITEM[$('#lp-urut-item').value] || URUT_ITEM.laba);
     const tandai = (x) => (x.margin === null ? '' : x.margin < 0 ? 'RUGI' : x.margin < 0.2 ? 'Rendah' : '');
-    wadah.replaceChildren(tabelData(
+    // HP: daftar kartu ringkas (laba & margin langsung terlihat); laptop & cetak: tabel lengkap.
+    const kartu = h('ol', { class: 'daftar-laba hanya-hp' }, ...urut.map((x) => {
+      const t = tandai(x);
+      return h('li', { class: 'kartu-laba' + (t === 'RUGI' ? ' rugi' : '') },
+        h('div', { class: 'atas' }, h('b', { class: 'nama', text: x.nama }),
+          t ? h('span', { class: 'lencana ' + (t === 'RUGI' ? 'rugi' : 'menipis'), text: t === 'RUGI' ? 'Rugi' : 'Margin rendah' }) : null),
+        h('div', { class: 'tengah' }, h('span', { text: 'Laba ' }), h('b', { text: rupiah(x.laba) }),
+          h('span', { text: ' · margin ' + (x.margin === null ? '-' : persen(x.margin)) })),
+        h('div', { class: 'bawah', text: angka(x.qty) + ' terjual · omzet ' + rupiah(x.omzet) + ' · HPP ' + rupiah(x.hpp) }));
+    }));
+    const tabel = h('div', { class: 'tabel-laba hanya-desktop' });
+    wadah.replaceChildren(kartu, tabel);
+    tabel.replaceChildren(tabelData(
       [{ judul: '#' }, { judul: 'Item' }, { judul: 'Kategori' }, { judul: 'Qty', kanan: true }, { judul: 'Omzet', kanan: true },
         { judul: 'HPP', kanan: true }, { judul: 'Laba', kanan: true }, { judul: 'Margin', kanan: true }, { judul: 'Catatan' }],
       urut.map((x, i) => [String(i + 1), x.nama, x.kategori || x.tipe || '-', angka(x.qty), rupiah(x.omzet), rupiah(x.hpp), rupiah(x.laba),
         x.margin === null ? '-' : persen(x.margin), tandai(x)])));
-    $$('tbody tr', wadah).forEach((tr, i) => { if (tandai(urut[i])) tr.classList.add('baris-galat'); });
+    $$('tbody tr', tabel).forEach((tr, i) => { if (tandai(urut[i]) === 'RUGI') tr.classList.add('baris-galat'); });
   }
 
   $('#lp-urut-item').addEventListener('change', renderLabaItem);
