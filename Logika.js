@@ -1020,3 +1020,52 @@ function validasiDataFoto_(dataUrl) {
   if (s.length > MAKS_DATA_FOTO) throw galat_('VALIDASI', 'Foto terlalu besar setelah dikecilkan. Coba foto lain.');
   return s;
 }
+
+// ---------- Daftar belanja bahan ----------
+
+/** Satuan yang boleh pecahan (berat/volume/panjang); selain ini dibeli utuh (pcs, botol, karung, gelas, dst.). */
+function satuanBisaPecahan_(satuan) {
+  return ['kg', 'g', 'gr', 'gram', 'ons', 'mg', 'l', 'lt', 'liter', 'ml', 'm', 'meter', 'cm'].indexOf(String(satuan || '').trim().toLowerCase()) >= 0;
+}
+
+/**
+ * Susun daftar belanja dari item yang menipis.
+ * Jumlah beli = target - stok, target = faktor x stok minimum (bawaan faktor 2). Stok minimum 0 dilewati
+ * (tidak ada patokan), item yang stoknya masih di atas minimum tidak ikut. Satuan "utuh" (pcs, botol, dst.)
+ * dibulatkan ke atas ke bilangan bulat; satuan berat/volume ke atas sampai 1 desimal.
+ * Perkiraan biaya = qty x hargaBeli (dibulatkan rupiah).
+ * -> { baris:[{id,nama,satuan,stok,stokMin,qty,hargaBeli,biaya}], total }
+ */
+function susunDaftarBelanja_(items, opsi) {
+  const faktor = opsi && Number(opsi.faktor) > 0 ? Number(opsi.faktor) : 2;
+  const baris = [];
+  (items || []).forEach(function (i) {
+    const stokMin = Number(i.stokMin) || 0;
+    const stok = Number(i.stok) || 0;
+    if (!(stokMin > 0) || stok > stokMin) return;
+    const mentah = Math.max(0, faktor * stokMin - stok);
+    const qty = satuanBisaPecahan_(i.satuan) ? Math.ceil(bulatQty_(mentah) * 10) / 10 : Math.ceil(bulatQty_(mentah));
+    if (!(qty > 0)) return;
+    const hargaBeli = Math.max(0, Number(i.hargaBeli) || 0);
+    baris.push({
+      id: i.id, nama: i.nama, satuan: i.satuan || '', stok: stok, stokMin: stokMin,
+      qty: qty, hargaBeli: hargaBeli, biaya: bulatUang_(qty * hargaBeli),
+    });
+  });
+  const total = baris.reduce(function (s, b) { return s + b.biaya; }, 0);
+  return { baris: baris, total: total };
+}
+
+/** Teks polos untuk disalin/dibagikan. info = { namaToko, tanggal }. */
+function teksDaftarBelanja_(daftar, info) {
+  const baris = (daftar && daftar.baris) || [];
+  const judul = 'Daftar belanja – ' + ((info && info.namaToko) || 'Toko') + ' – ' + ((info && info.tanggal) || '');
+  const teks = [judul, ''];
+  baris.forEach(function (b) {
+    teks.push('- ' + b.nama + ': ' + formatAngkaTeks_(b.qty) + (b.satuan ? ' ' + b.satuan : '') +
+      (b.hargaBeli > 0 ? ' (± ' + formatRupiahTeks_(b.biaya) + ')' : ''));
+  });
+  const total = baris.reduce(function (s, b) { return s + b.biaya; }, 0);
+  teks.push('', 'Perkiraan total: ' + formatRupiahTeks_(total));
+  return teks.join('\n');
+}

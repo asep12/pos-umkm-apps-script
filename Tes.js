@@ -459,5 +459,26 @@ function daftarKasusTes_() {
       samaDengan_(susunPerhatian_({ hariIni: '2026-09-28', menipis: [], shift: [], bill: [{ hari: '2026-09-28' }] })[0].tingkat, 'info');
       samaDengan_(susunPerhatian_({ hariIni: '2026-09-28' }), []);
     },
+    'susunDaftarBelanja_: qty ke 2x minimum, bulat untuk pcs, pecahan untuk kg, lewati min 0 dan stok aman': function () {
+      const d = susunDaftarBelanja_([
+        { id: 'A', nama: 'Gula', satuan: 'pcs', stok: 3, stokMin: 5, hargaBeli: 14500 },
+        { id: 'B', nama: 'Telur', satuan: 'kg', stok: 0.7, stokMin: 1.25, hargaBeli: 26000 },
+        { id: 'C', nama: 'Tanpa Min', satuan: 'pcs', stok: 0, stokMin: 0, hargaBeli: 100 },
+        { id: 'D', nama: 'Aman', satuan: 'pcs', stok: 9, stokMin: 5, hargaBeli: 100 },
+        { id: 'E', nama: 'Minus', satuan: 'pcs', stok: -2, stokMin: 3, hargaBeli: 1000 },
+      ]);
+      samaDengan_(d.baris.map(function (b) { return b.id + ':' + b.qty + ':' + b.biaya; }), ['A:7:101500', 'B:1.8:46800', 'E:8:8000']);
+      samaDengan_(d.total, 156300);
+      samaDengan_(susunDaftarBelanja_([{ id: 'F', nama: 'X', satuan: 'pcs', stok: 1, stokMin: 2, hargaBeli: 10 }], { faktor: 3 }).baris[0].qty, 5);
+      samaDengan_(susunDaftarBelanja_([]), { baris: [], total: 0 });
+    },
+    'teksDaftarBelanja_: judul, baris, total': function () {
+      const d = susunDaftarBelanja_([
+        { id: 'A', nama: 'Gula', satuan: 'pcs', stok: 3, stokMin: 5, hargaBeli: 14500 },
+        { id: 'B', nama: 'Garam', satuan: '', stok: 0, stokMin: 2, hargaBeli: 0 },
+      ]);
+      samaDengan_(teksDaftarBelanja_(d, { namaToko: 'Toko Uji', tanggal: '02/12/2026' }),
+        'Daftar belanja – Toko Uji – 02/12/2026\n\n- Gula: 7 pcs (± Rp 101.500)\n- Garam: 4\n\nPerkiraan total: Rp 101.500');
+    },
   };
 }

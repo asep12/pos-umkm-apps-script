@@ -912,6 +912,32 @@ uji('[F11] Laporan laba per item cocok dengan sheet, nota batal tidak terhitung'
   sama(isi[i + 1].length, 6);
 });
 
+uji('[F12] Daftar belanja: item menipis dengan qty & biaya benar, stok aman tidak ikut, Admin saja', () => {
+  const menipis = ok(api('listStokMenipis', token)).filter((i) => i.stokMin > 0);
+  pastikan(menipis.length >= 1, 'ada item menipis');
+  const d = ok(api('daftarBelanja', token));
+  sama(d.baris.map((b) => b.id).sort(), menipis.map((i) => i.id).sort(), 'hanya item menipis');
+  const aman = ok(api('listItem', token)).filter((i) => i.lacak && i.tipe !== 'Menu' && i.aktif && !i.menipis);
+  pastikan(aman.length >= 1 && aman.every((i) => !d.baris.some((b) => b.id === i.id)), 'stok aman tidak ikut');
+  let total = 0;
+  d.baris.forEach((b) => {
+    const i = menipis.find((x) => x.id === b.id);
+    const utuh = !['kg', 'g', 'gram', 'liter', 'l', 'ml', 'ons', 'm', 'meter'].includes(String(i.satuan).toLowerCase());
+    const mentah = 2 * i.stokMin - i.stok;
+    pastikan(b.qty > 0, 'qty positif');
+    pastikan(b.qty >= mentah - 1e-9 && b.qty < mentah + (utuh ? 1 : 0.1), 'qty ' + b.nama + ' ' + b.qty + ' vs ' + mentah);
+    if (utuh) pastikan(Number.isInteger(b.qty), 'bulat untuk ' + i.satuan);
+    sama(b.biaya, Math.round(b.qty * i.hargaBeli), 'biaya ' + b.nama);
+    total += b.biaya;
+    pastikan(d.teks.includes('- ' + b.nama + ': '), 'teks memuat ' + b.nama);
+  });
+  sama(d.total, total, 'total');
+  pastikan(d.teks.startsWith('Daftar belanja – ' + d.info.namaToko + ' – ' + d.info.tanggal), 'judul teks');
+  pastikan(/^\d{2}\/\d{2}\/\d{4}$/.test(d.info.tanggal), 'tanggal teks');
+  pastikan(d.teks.includes('Perkiraan total: Rp '), 'baris total');
+  galat(api('daftarBelanja', tokenKasirLain()), 'AKSES_DITOLAK');
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);
