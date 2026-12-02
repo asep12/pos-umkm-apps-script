@@ -139,6 +139,14 @@ function susunLaporan_(r, tz, batasTerlaris) {
   const pengguna = petaPengguna_();
   lap.perKasir.forEach(function (k) { k.nama = pengguna[k.kasir] ? pengguna[k.kasir].nama : k.kasir; });
   lap.terlaris = lap.terlaris.slice(0, batasTerlaris);
+  // Tipe & kategori dari master Item (bila item sudah dihapus: kosong).
+  const peta = {};
+  daftarItemCache_().forEach(function (i) { peta[i.id] = i; });
+  lap.perItem.forEach(function (x) {
+    const i = peta[x.idItem];
+    x.tipe = i ? i.tipe : '';
+    x.kategori = i ? i.kategori : '';
+  });
   return lap;
 }
 
@@ -193,7 +201,7 @@ function tulisSheetLaporan_(lap, toko, sesi, tz) {
   let nama = dasar;
   for (let n = 2; ss.getSheetByName(nama); n++) nama = dasar + ' (' + n + ')';
 
-  const L = 4;
+  const L = 6;
   const rows = [];
   const judul = []; // nomor baris (1-based) yang ditebalkan
   const baris = function (a) { const r = a.slice(); while (r.length < L) r.push(''); rows.push(r); };
@@ -234,6 +242,11 @@ function tulisSheetLaporan_(lap, toko, sesi, tz) {
   bagian('PRODUK TERLARIS');
   baris(['Item', 'Qty', 'Omzet', 'Laba kotor']);
   lap.terlaris.forEach(function (t) { baris([teks(t.nama), t.qty, t.omzet, t.laba]); });
+  bagian('LABA PER ITEM (sebelum diskon nota)');
+  baris(['Item', 'Qty', 'Omzet', 'HPP', 'Laba', 'Margin']);
+  lap.perItem.forEach(function (x) {
+    baris([teks(x.nama), x.qty, x.omzet, x.hpp, x.laba, teks(x.margin === null ? '-' : formatAngkaTeks_(Math.round(x.margin * 1000) / 10) + '%')]);
+  });
 
   const sh = ss.insertSheet(nama, ss.getSheets().length);
   sh.getRange(1, 1, rows.length, L).setValues(rows);
