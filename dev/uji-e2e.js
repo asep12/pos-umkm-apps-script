@@ -1301,6 +1301,21 @@ uji('[F15] laporanKeuangan konsisten dengan sheet & laporanRingkas; kontrak bent
   ok(api('eksporLaporan', token, { dari, sampai: hari }));
 });
 
+uji('[F16] Beranda "Perlu tindakan": penjualan non-tunai belum dicocokkan muncul (info) lalu hilang setelah dicocokkan', () => {
+  const hari = hariIniUji();
+  ok(api('simpanItem', token, { nama: 'Barang Uji F16', tipe: 'Barang', hargaJual: 10000, hargaBeli: 6000, stokAwal: 50, lacak: true }));
+  const id = ok(api('listItem', token, { q: 'Barang Uji F16' }))[0].id;
+  ok(api('buatTransaksi', token, { items: [{ idItem: id, qty: 1 }], metode: 'QRIS' }));
+  const d = ok(api('daftarCocokkan', token, {}));
+  pastikan(d.belum >= 1, 'ada yang belum dicocokkan');
+  const p = ok(api('dashboard', token)).perhatian.find((x) => x.jenis === 'cocokkan');
+  pastikan(p && p.tingkat === 'info' && p.tujuan === 'cocokkan', 'butir cocokkan muncul');
+  sama(p.judul, d.belum + ' penjualan QRIS/transfer belum dicocokkan');
+  ok(api('simpanCocokkan', token, d.baris.filter((b) => b.status !== 'cocok').map((b) => ({ tanggal: b.tanggal, metode: b.metode, diterima: b.penjualan }))));
+  sama(ok(api('daftarCocokkan', token, {})).belum, 0);
+  pastikan(!ok(api('dashboard', token)).perhatian.some((x) => x.jenis === 'cocokkan'), 'hilang setelah dicocokkan');
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);

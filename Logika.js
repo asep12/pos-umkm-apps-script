@@ -1099,8 +1099,8 @@ function formatRupiahTeks_(n) {
 
 /**
  * Daftar "Perlu tindakan" untuk Beranda: hanya hal yang menuntut tindakan pemilik, urut paling mendesak dulu.
- * d = { hariIni:'yyyy-MM-dd', menipis:[{stok}], shift:[{nama, hariBuka, buka}], bill:[{hari}] }
- * → [{ jenis, tingkat:'bahaya'|'peringatan'|'info', judul, ket, tujuan:'stok'|'kas'|'bill' }]
+ * d = { hariIni:'yyyy-MM-dd', menipis:[{stok}], shift:[{nama, hariBuka, buka}], bill:[{hari}], cocokkan:jumlah baris belum dicocokkan }
+ * → [{ jenis, tingkat:'bahaya'|'peringatan'|'info', judul, ket, tujuan:'stok'|'kas'|'bill'|'cocokkan' }]
  * Shift yang dibuka hari ini dianggap normal (sedang berjualan), jadi tidak dimunculkan.
  */
 function susunPerhatian_(d) {
@@ -1125,6 +1125,11 @@ function susunPerhatian_(d) {
     const lama = bill.filter(function (b) { return b.hari && b.hari < d.hariIni; }).length;
     hasil.push({ jenis: 'bill', tingkat: lama ? 'peringatan' : 'info', judul: bill.length + ' bill belum dibayar',
       ket: lama ? lama + ' di antaranya dari hari sebelumnya.' : 'Pesanan meja/pelanggan yang masih terbuka.', tujuan: 'bill' });
+  }
+  const cocokkan = Math.max(0, Math.floor(Number(d.cocokkan) || 0));
+  if (cocokkan) {
+    hasil.push({ jenis: 'cocokkan', tingkat: 'info', judul: cocokkan + ' penjualan QRIS/transfer belum dicocokkan',
+      ket: 'Isi uang yang benar-benar masuk agar laba bersih akurat.', tujuan: 'cocokkan' });
   }
   const urutan = { bahaya: 0, peringatan: 1, info: 2 };
   return hasil.sort(function (a, b) { return urutan[a.tingkat] - urutan[b.tingkat]; });

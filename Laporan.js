@@ -65,6 +65,7 @@ function dashboard(token) {
       menipis: { jumlah: menipis.length, daftar: menipis.slice(0, 5).map(function (i) { return itemUntukKlien_(i, true); }) },
       perhatian: susunPerhatian_({
         hariIni: hariIni, menipis: menipis, shift: shiftTerbukaDasbor_(tz, pengguna), bill: billTerbukaDasbor_(tz),
+        cocokkan: jumlahBelumCocok_(tz, hariIni),
       }),
       terakhir: data.trx.slice(0, 5).map(function (t) {
         return {

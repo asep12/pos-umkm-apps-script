@@ -509,6 +509,11 @@ function daftarKasusTes_() {
       samaDengan_(p[3].ket, '1 di antaranya dari hari sebelumnya.');
       samaDengan_(susunPerhatian_({ hariIni: '2026-09-28', menipis: [], shift: [], bill: [{ hari: '2026-09-28' }] })[0].tingkat, 'info');
       samaDengan_(susunPerhatian_({ hariIni: '2026-09-28' }), []);
+      const c = susunPerhatian_({ hariIni: '2026-09-28', menipis: [{ stok: 0 }], cocokkan: 3 });
+      samaDengan_(c.map(function (x) { return x.jenis + ':' + x.tingkat; }), ['stok:bahaya', 'cocokkan:info']);
+      samaDengan_(c[1].judul, '3 penjualan QRIS/transfer belum dicocokkan');
+      samaDengan_(c[1].tujuan, 'cocokkan');
+      samaDengan_(susunPerhatian_({ hariIni: '2026-09-28', cocokkan: 0 }), []);
     },
     'susunDaftarBelanja_: qty ke 2x minimum, bulat untuk pcs, pecahan untuk kg, lewati min 0 dan stok aman': function () {
       const d = susunDaftarBelanja_([

@@ -172,6 +172,14 @@ function simpanCocokkan(token, daftar) {
 
 // ---------- Internal ----------
 
+/** Jumlah baris hari × metode non-tunai yang belum/berubah dicocokkan dalam 31 hari terakhir (untuk "Perlu tindakan"). */
+function jumlahBelumCocok_(tz, hari) {
+  const r = { dari: geserHari_(hari, -30), sampai: hari };
+  const jual = kumpulkanPenjualan_(r, tz, { detailDari: '9999-12-31' });
+  return susunCocokkan_(agregatPenjualanNonTunai_(jual.trx), bacaCocokkan_(tz).entri)
+    .filter(function (b) { return b.status !== 'cocok'; }).length;
+}
+
 function tanggalCocokkan_(v, tz) {
   return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v || '').trim().slice(0, 10);
 }

@@ -936,6 +936,74 @@
   .isi-struk .s-total { font-weight: 700; font-size: 14px; }
   .struk { display: none; }
 
+  /* ---------- Keuangan ---------- */
+  .segmen.empat { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .segmen.empat button { padding: 0 4px; font-size: 14px; }
+  .kontrol-keu { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .kontrol-keu label { flex: 1 1 150px; margin-bottom: 0; min-width: 0; }
+  .kontrol-keu > .tombol { flex: 0 0 auto; }
+  @media (max-width: 520px) { .kontrol-keu > .tombol { flex: 1 1 100%; } }
+  .kop-lap { text-align: center; }
+  .kop-lap h2 { font-size: 20px; }
+  .kop-lap p { margin: 2px 0 0; color: var(--teks-redup); font-size: 14px; }
+  .kop-lap h3 { font-family: var(--font-judul); font-size: 16px; margin: 12px 0 2px; }
+  .banner .tombol { flex: none; }
+  .kpi .nilai.rugi { color: var(--bahaya-teks); }
+  .kpi.rugi .catatan { color: var(--bahaya-teks); font-weight: 700; }
+  .tabel-lr td:first-child { white-space: normal; }
+  .tabel-lr .persen { color: var(--teks-redup); font-size: 12.5px; }
+  .tabel-lr .persen-kecil { display: none; font-size: 12px; color: var(--teks-redup); font-weight: 400; }
+  @media (max-width: 520px) {
+    .tabel-lr th.persen, .tabel-lr td.persen { display: none; }
+    .tabel-lr .persen-kecil { display: block; }
+    .tabel-lr td, .tabel-lr th { padding-inline: 6px; }
+    .tabel-lr td:first-child { min-width: 120px; }
+    .tabel-lr tr.sub td:first-child { padding-left: 16px; }
+  }
+  .tabel-lr tr.sub td:first-child { padding-left: 26px; }
+  .tabel-lr tr.judul td { font-weight: 700; background: var(--latar-2); font-size: 13px; }
+  .tabel-lr tr.total td { font-weight: 700; border-top: 1px solid var(--garis-kuat); }
+  .tabel-lr tr.akhir td { font-weight: 800; font-size: 15px; border-top: 2px solid var(--garis-kuat); }
+  .tabel-lr tr.rugi td { color: var(--bahaya-teks); }
+  .catatan-lap { margin: 10px 0 0; padding-left: 18px; color: var(--teks-redup); font-size: 13px; }
+  .catatan-lap li { margin-bottom: 4px; }
+  .daftar-ring { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .kartu-ring { border: 1px solid var(--garis); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+  .kartu-ring .atas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kartu-ring .atas b { min-width: 0; overflow-wrap: anywhere; }
+  .kartu-ring .lencana { margin: 0; flex: none; }
+  .kartu-ring dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 13.5px; }
+  .kartu-ring dt { color: var(--teks-redup); }
+  .kartu-ring dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .kartu-ring .aksi { display: flex; justify-content: flex-end; }
+  .kartu-ring.dibatalkan dd, .kartu-ring.dibatalkan .atas b { text-decoration: line-through; color: var(--teks-redup); }
+  .tabel-data tr.dibatalkan td:not(.status) { text-decoration: line-through; color: var(--teks-redup); }
+  .tabel-data td.status, .tabel-data td.aksi { white-space: nowrap; }
+  .tabel-data td.ket { white-space: normal; min-width: 140px; }
+  .lencana.belum { background: var(--peringatan-muda); color: var(--peringatan); }
+  .lencana.cocok { background: var(--utama-muda); color: var(--utama-kuat); }
+  .lencana.berubah { background: var(--info-muda); color: var(--info); }
+  .lencana.dibatalkan { background: var(--bahaya-muda); color: var(--bahaya-teks); }
+  .daftar-cocok { display: grid; gap: 10px; }
+  .kartu-cocok { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--garis); border-radius: 12px; background: var(--kartu); }
+  .kartu-cocok.belum { border-color: color-mix(in srgb, var(--peringatan) 45%, var(--garis)); }
+  .kartu-cocok .kc-judul { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .kartu-cocok .kc-judul b { font-family: var(--font-judul); }
+  .kartu-cocok .kc-judul .lencana { margin: 0; }
+  .kartu-cocok .kc-jual { font-size: 13.5px; color: var(--teks-redup); font-variant-numeric: tabular-nums; }
+  .kartu-cocok .kc-jual b { color: var(--teks); }
+  .kartu-cocok label { margin: 0; }
+  .kartu-cocok input { text-align: right; font-variant-numeric: tabular-nums; }
+  .kartu-cocok .kc-hasil { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 20px; }
+  .kartu-cocok .kc-hasil.galat { color: var(--bahaya-teks); }
+  .kartu-cocok .kc-petunjuk { font-size: 12.5px; color: var(--info); margin: 0; }
+  @media (min-width: 900px) {
+    .kartu-cocok { grid-template-columns: minmax(170px, 1.1fr) minmax(0, 1fr) 200px minmax(150px, 1fr) auto; align-items: center; gap: 12px; }
+    .kartu-cocok .kc-petunjuk { grid-column: 1 / -1; }
+  }
+  .bar-simpan-semua { display: flex; justify-content: flex-end; margin-top: 12px; }
+  @media (max-width: 520px) { .bar-simpan-semua .tombol { width: 100%; } }
+
   /* ---------- Cetak: struk ATAU laporan (dipilih lewat kelas body) ---------- */
   @media print {
     :root { color-scheme: light; }
@@ -951,6 +1019,27 @@
     body.cetak-laporan .judul-cetak { display: block; margin-bottom: 10px; }
     body.cetak-laporan .kartu, body.cetak-laporan .kpi { box-shadow: none; border-color: #ccc; background: #fff; break-inside: avoid; }
     body.cetak-laporan .grafik .g-batang { fill: #444; }
+
+    /* Laporan keuangan: A4 potret, tabel lengkap (bukan kartu HP), hitam-putih agar terbaca di mode gelap. */
+    body.cetak-keuangan > *:not(#aplikasi) { display: none !important; }
+    body.cetak-keuangan .sidebar, body.cetak-keuangan .topbar, body.cetak-keuangan .navbawah, body.cetak-keuangan .no-print,
+    body.cetak-keuangan [data-layar]:not([data-layar="keuangan"]), body.cetak-keuangan [data-keu-isi]:not([data-keu-isi="laporan"]) { display: none !important; }
+    body.cetak-keuangan .kerangka { display: block; }
+    body.cetak-keuangan .layar { padding: 0; max-width: none; }
+    body.cetak-keuangan #aplikasi * { color: #000 !important; background: transparent !important; border-color: #bbb !important; box-shadow: none !important; }
+    body.cetak-keuangan .kartu { break-inside: avoid; margin-bottom: 8mm; padding: 0 0 2mm; border: none !important; }
+    body.cetak-keuangan .kartu.kop-lap { padding-bottom: 4mm; border-bottom: .3mm solid #000 !important; }
+    body.cetak-keuangan .kpi { break-inside: avoid; }
+    body.cetak-keuangan .kpi .nilai { white-space: normal; font-size: 13pt; overflow: visible; }
+    body.cetak-keuangan .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3mm; }
+    body.cetak-keuangan .hanya-hp { display: none !important; }
+    body.cetak-keuangan .hanya-desktop { display: block !important; }
+    body.cetak-keuangan .tabel-gulung { overflow: visible; }
+    body.cetak-keuangan .tabel-data { font-size: 9.5pt; }
+    body.cetak-keuangan .tabel-data td, body.cetak-keuangan .tabel-data th { white-space: normal; padding: 1.5mm 2mm; }
+    body.cetak-keuangan .tabel-data tr { break-inside: avoid; }
+    body.cetak-keuangan .banner { display: none !important; }
+    body.cetak-keuangan .lencana { border: .2mm solid #000 !important; padding: 0 1.5mm; }
 
     /* Label harga & barcode: A4 = stiker 3 kolom (±63 × 38 mm), thermal = 1 kolom 48 mm. */
     body.cetak-belanja > *:not(#belanja-cetak) { display: none !important; }

@@ -570,6 +570,123 @@
           </div>
         </div>
       </section>
+
+      <!-- ---------- KEUANGAN (Admin) ---------- -->
+      <section data-layar="keuangan" class="layar" hidden>
+        <div id="tab-keu" class="tab-baris no-print" role="tablist" aria-label="Bagian keuangan">
+          <button type="button" role="tab" data-tab="laporan" class="aktif">Laporan</button>
+          <button type="button" role="tab" data-tab="catat">Catat</button>
+          <button type="button" role="tab" data-tab="cocokkan">Cocokkan uang masuk <span id="keu-badge-cocok" class="lencana-angka" hidden></span></button>
+          <button type="button" role="tab" data-tab="saldo">Saldo awal</button>
+        </div>
+
+        <!-- Tab: Laporan keuangan -->
+        <div data-keu-isi="laporan">
+          <div class="kartu no-print">
+            <div id="kl-jenis" class="segmen empat" role="group" aria-label="Jenis periode">
+              <button type="button" data-mode="hari">Harian</button>
+              <button type="button" data-mode="bulan">Bulanan</button>
+              <button type="button" data-mode="tahun">Tahunan</button>
+              <button type="button" data-mode="rentang">Rentang</button>
+            </div>
+            <div class="kontrol-keu">
+              <label data-kl="hari">Tanggal <input id="kl-hari" type="date"></label>
+              <label data-kl="bulan">Bulan <input id="kl-bulan" type="month" placeholder="YYYY-MM"></label>
+              <label data-kl="tahun">Tahun <input id="kl-tahun" inputmode="numeric" maxlength="4" placeholder="2026"></label>
+              <label data-kl="rentang">Dari <input id="kl-dari" type="date"></label>
+              <label data-kl="rentang">Sampai <input id="kl-sampai" type="date"></label>
+              <button id="kl-tampil" class="tombol utama" type="button">Tampilkan</button>
+            </div>
+            <p id="kl-pesan" class="pesan-galat" role="alert"></p>
+            <div class="aksi-laporan">
+              <button id="kl-cetak" class="tombol kecil" type="button">Cetak / PDF</button>
+              <button id="kl-csv" class="tombol kecil" type="button">Unduh CSV</button>
+              <button id="kl-salin" class="tombol kecil" type="button">Salin CSV</button>
+            </div>
+          </div>
+          <div id="kl-isi"></div>
+        </div>
+
+        <!-- Tab: Catat uang keluar/masuk, pindah uang, daftar kas -->
+        <div data-keu-isi="catat" hidden>
+          <form id="form-catat" class="kartu" autocomplete="off" novalidate>
+            <div class="kepala-kartu"><h2>Catat uang keluar atau masuk</h2></div>
+            <div id="kc-jenis" class="segmen dua" role="group" aria-label="Jenis catatan">
+              <button type="button" data-jenis="Keluar">Uang keluar</button>
+              <button type="button" data-jenis="Masuk">Uang masuk</button>
+            </div>
+            <label>Kategori <select id="kc-kategori"></select></label>
+            <p id="kc-bantu" class="bantu info-kelompok"></p>
+            <div class="dua-kolom">
+              <label>Jumlah <input id="kc-jumlah" inputmode="numeric" placeholder="0"></label>
+              <label>Tanggal <input id="kc-tanggal" type="date"></label>
+            </div>
+            <span id="kc-dompet-label" class="label-foto">Dibayar dari</span>
+            <div id="kc-dompet" class="segmen dua" role="group" aria-labelledby="kc-dompet-label">
+              <button type="button" data-dompet="Tunai">Tunai (laci)</button>
+              <button type="button" data-dompet="Bank">Bank / rekening</button>
+            </div>
+            <label>Keterangan <input id="kc-ket" maxlength="200" placeholder="mis. bayar listrik bulan ini"></label>
+            <button class="tombol utama besar" type="submit">Simpan</button>
+            <p id="kc-pesan" class="pesan-galat" role="alert"></p>
+          </form>
+
+          <form id="form-pindah" class="kartu" autocomplete="off" novalidate>
+            <div class="kepala-kartu"><h2>Pindah uang</h2></div>
+            <p class="bantu">Mis. setor uang laci ke rekening, atau tarik tunai dari bank. Tidak memengaruhi laba.</p>
+            <div class="dua-kolom">
+              <label>Dari <select id="kp-dari"><option>Tunai</option><option>Bank</option></select></label>
+              <label>Ke <select id="kp-ke"><option>Bank</option><option>Tunai</option></select></label>
+              <label>Jumlah <input id="kp-jumlah" inputmode="numeric" placeholder="0"></label>
+              <label>Tanggal <input id="kp-tanggal" type="date"></label>
+            </div>
+            <label>Keterangan (opsional) <input id="kp-ket" maxlength="200" placeholder="mis. setor tunai akhir pekan"></label>
+            <button class="tombol utama besar" type="submit">Pindahkan uang</button>
+            <p id="kp-pesan" class="pesan-galat" role="alert"></p>
+          </form>
+
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Daftar catatan kas</h2></div>
+            <div class="kontrol-laporan">
+              <label>Dari <input id="kd-dari" type="date"></label>
+              <label>Sampai <input id="kd-sampai" type="date"></label>
+              <button id="kd-tampil" class="tombol utama" type="button">Tampilkan</button>
+            </div>
+            <div id="kd-ringkas" class="ringkas-nota" style="margin-top:12px"></div>
+            <div id="kd-isi"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Cocokkan uang masuk QRIS/transfer -->
+        <div data-keu-isi="cocokkan" hidden>
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Cocokkan uang masuk</h2></div>
+            <p class="bantu">Isi uang yang benar-benar masuk ke rekening untuk penjualan QRIS/transfer. Selisihnya tercatat sebagai potongan.</p>
+            <div class="kontrol-laporan">
+              <label>Dari <input id="cc-dari" type="date"></label>
+              <label>Sampai <input id="cc-sampai" type="date"></label>
+              <button id="cc-tampil" class="tombol utama" type="button">Tampilkan</button>
+            </div>
+          </div>
+          <div id="cc-isi"></div>
+        </div>
+
+        <!-- Tab: Saldo awal -->
+        <div data-keu-isi="saldo" hidden>
+          <form id="form-saldo" class="kartu" autocomplete="off" novalidate>
+            <div class="kepala-kartu"><h2>Saldo awal pembukuan</h2></div>
+            <p class="bantu">Isi uang yang ada di laci/brankas dan di rekening pada tanggal mulai pembukuan. Angka ini dasar perhitungan saldo kas di laporan.</p>
+            <label>Tanggal mulai pembukuan <input id="sa-tanggal" type="date"></label>
+            <p class="bantu">Boleh dikosongkan: saldo awal dianggap sudah ada sejak catatan pertama.</p>
+            <div class="dua-kolom">
+              <label>Saldo awal tunai (laci) <input id="sa-tunai" inputmode="numeric" placeholder="0"></label>
+              <label>Saldo awal bank (rekening) <input id="sa-bank" inputmode="numeric" placeholder="0"></label>
+            </div>
+            <button class="tombol utama besar" type="submit">Simpan saldo awal</button>
+            <p id="sa-pesan" class="pesan-galat" role="alert"></p>
+          </form>
+        </div>
+      </section>
     </main>
     </div>
 
@@ -689,11 +806,34 @@
         <button type="button" data-jenis="Masuk">Kas masuk</button>
       </div>
       <label>Kategori <select id="kas-kategori"></select></label>
+      <p id="kas-bantu" class="bantu info-kelompok"></p>
       <label>Jumlah <input id="kas-jumlah" inputmode="numeric" placeholder="0"></label>
+      <div id="kas-ekstra" hidden>
+        <label>Tanggal <input id="kas-tanggal" type="date"></label>
+        <span id="kas-dompet-label" class="label-foto">Dibayar dari</span>
+        <div id="kas-dompet" class="segmen dua" role="group" aria-labelledby="kas-dompet-label">
+          <button type="button" data-dompet="Tunai">Tunai (laci)</button>
+          <button type="button" data-dompet="Bank">Bank / rekening</button>
+        </div>
+      </div>
       <label>Keterangan <input id="kas-ket" maxlength="200" placeholder="mis. beli es batu, bayar listrik"></label>
-      <p id="kas-bantu" class="bantu"></p>
       <button class="tombol utama besar" type="submit">Simpan</button>
       <p id="kas-pesan" class="pesan-galat" role="alert"></p>
+    </form>
+  </div>
+
+  <!-- ================= MODAL BATAL KAS ================= -->
+  <div id="modal-batal-kas" class="modal" hidden>
+    <form id="form-batal-kas" class="isi-modal" role="dialog" aria-modal="true" aria-labelledby="judul-batal-kas" autocomplete="off" novalidate>
+      <div class="kepala-modal">
+        <h2 id="judul-batal-kas">Batalkan catatan kas</h2>
+        <button id="tutup-batal-kas" class="tombol ikon teks" type="button" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p id="batal-kas-info" class="bantu" style="margin-top:0"></p>
+      <label>Alasan pembatalan <input id="batal-kas-alasan" maxlength="150" placeholder="mis. salah input jumlah"></label>
+      <p class="bantu">Catatan tidak dihapus, hanya ditandai Dibatalkan dan tidak ikut dihitung.</p>
+      <button class="tombol bahaya besar" type="submit">Batalkan catatan</button>
+      <p id="batal-kas-pesan" class="pesan-galat" role="alert"></p>
     </form>
   </div>
 
