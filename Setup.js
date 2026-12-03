@@ -63,7 +63,7 @@ function contohData() {
   const ui = pastikanDariSpreadsheet_();
   const jawab = ui.alert(
     'Contoh Data',
-    'Tambahkan ±55 item contoh (sembako, minuman, kebersihan, bahan & menu + resep) untuk uji coba?\nHanya item yang namanya belum ada yang ditambahkan.',
+    'Tambahkan item contoh sesuai jenis usaha di Pengaturan (toko barang: barang & pakaian; kafe: bahan, menu + resep; campuran: semuanya) untuk uji coba?\nHanya item yang namanya belum ada yang ditambahkan.',
     ui.ButtonSet.YES_NO
   );
   if (jawab !== ui.Button.YES) return;

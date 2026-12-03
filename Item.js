@@ -131,6 +131,14 @@ function kategoriUnik_(daftar) {
   return Object.keys(ada).sort();
 }
 
+/** Tolak tipe item baru yang tidak dipakai jenis usaha saat ini (hanya untuk item baru). */
+function pastikanTipeBoleh_(tipe, fitur) {
+  const f = fitur || fiturMode_(String(bacaPengaturanSegar_().MODE_USAHA));
+  if (f.tipeBoleh.indexOf(tipe) === -1) {
+    throw galat_('VALIDASI', 'Jenis usaha "Toko barang" hanya untuk item bertipe Barang. Ganti jenis usaha di Admin bila ingin membuat ' + tipe + '.');
+  }
+}
+
 function prosesSimpanItem_(sesi, input) {
   const data = normalisasiItem_(input);
   return denganKunci_(function () {
@@ -143,6 +151,8 @@ function prosesSimpanItem_(sesi, input) {
     const resep = bacaResep_();
     const lama = data.id ? it.peta[data.id] : null;
     if (data.id && !lama) throw galat_('TIDAK_ADA', 'Item tidak ditemukan.');
+    // Mode Toko barang: item BARU hanya Barang (item lama bertipe Menu/Bahan tetap boleh disimpan).
+    if (!lama) pastikanTipeBoleh_(data.tipe);
 
     if (data.kode) {
       const kembar = it.daftar.find(function (x) {
@@ -348,6 +358,7 @@ function rencanaImpor_(tabel, peta, it, perbarui, buatBarcode) {
   const semuaId = it.daftar.map(function (i) { return i.id; });
   const diFile = {};
   const r = { baru: [], ubah: [], laporan: [], kolom: peta };
+  const fiturToko = fiturMode_(String(bacaPengaturanSegar_().MODE_USAHA));
 
   tabel.baris.forEach(function (row, n) {
     const nomor = n + 2; // baris 1 = judul
@@ -382,6 +393,10 @@ function rencanaImpor_(tabel, peta, it, perbarui, buatBarcode) {
       if (data.kode) kodeAda[data.kode.toLowerCase()] = lama.id;
       r.ubah.push({ lama: lama, data: data });
       r.laporan.push({ baris: nomor, nama: data.nama, aksi: 'Perbarui', pesan: lama.id + (lama.hargaJual !== data.hargaJual ? ' · harga ' + lama.hargaJual + ' → ' + data.hargaJual : '') });
+      return;
+    }
+    try { pastikanTipeBoleh_(data.tipe, fiturToko); } catch (e) {
+      r.laporan.push({ baris: nomor, nama: data.nama, aksi: 'Galat', pesan: e.message });
       return;
     }
     const id = idItemBerikut_(semuaId);

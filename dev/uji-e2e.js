@@ -436,6 +436,8 @@ uji('[F2] Simpan pengaturan: validasi, nilai baru langsung dipakai (prefix nota,
   sama(n.toko.nama, '=Warung Sri');
   sama(ok(api('muatAwal', tokenSiti)).toko.mode, 'Retail');
   sama(barisData('Pengaturan').filter((r) => r[0] === 'NAMA_USAHA').length, 1, 'tidak menggandakan kunci');
+  // Kembalikan ke Campuran agar skenario berikutnya (yang membuat Menu/Bahan) tidak terkena batas mode Retail.
+  ok(api('simpanPengaturan', token, Object.assign({}, dasar, { nama: baru.nama, prefixNota: 'tko', lebarStruk: 80, mode: 'Campuran' })));
 });
 
 // ======================= FASE 3 =======================
@@ -860,6 +862,38 @@ function tokenKasirLain() {
   tokenKasirLain.t = l.token;
   return l.token;
 }
+
+uji('[F14] Jenis usaha: mode Retail menolak item baru Menu/Bahan, item lama tetap bisa disimpan; infoToko_ bawa fitur', () => {
+  const dasar = ok(api('getPengaturan', token));
+  const ubahMode = (mode) => ok(api('simpanPengaturan', token, Object.assign({}, dasar, { mode: mode })));
+  sama(ubahMode('Campuran').fitur.tipeBoleh, ['Barang', 'Bahan', 'Menu']);
+  const lama = ok(api('simpanItem', token, { nama: 'Menu Lama F14', tipe: 'Menu', hargaJual: 9000, lacak: false }));
+  const r = ubahMode('Retail');
+  sama([r.mode, r.fitur.resep, r.fitur.bill, r.fitur.tipeBoleh], ['Retail', false, false, ['Barang']]);
+  sama(ok(api('muatAwal', token)).toko.fitur.tipeBoleh, ['Barang']);
+  galat(api('simpanItem', token, { nama: 'Menu Baru F14', tipe: 'Menu', hargaJual: 9000 }), 'VALIDASI');
+  galat(api('simpanItem', token, { nama: 'Bahan Baru F14', tipe: 'Bahan', hargaBeli: 10 }), 'VALIDASI');
+  ok(api('simpanItem', token, { nama: 'Kaos F14', tipe: 'Barang', hargaJual: 50000, hargaBeli: 30000, stokAwal: 3, lacak: true }));
+  ok(api('simpanItem', token, Object.assign({}, lama, { hargaJual: 9500 })));
+  sama(ok(api('listItem', token, { q: 'Menu Lama F14' }))[0].hargaJual, 9500, 'item Menu lama tetap tersimpan & tampil');
+  const imp = ok(api('imporItem', token, { teks: 'Nama,Tipe,Harga Jual\nImpor Menu F14,Menu,7000\nImpor Barang F14,Barang,7000\n', mode: 'tambah', pratinjau: true }));
+  const aksi = (JSON.stringify(imp).match(/"aksi":"(\w+)"/g) || []).join(',');
+  pastikan(/Galat/.test(aksi) && /Baru/.test(aksi), 'impor: Menu baru ditolak, Barang baru lolos: ' + aksi);
+  ubahMode('F&B');
+  ok(api('simpanItem', token, { nama: 'Menu Baru F14', tipe: 'Menu', hargaJual: 9000 }));
+  ubahMode('Campuran');
+});
+
+uji('[F14] Contoh data Retail hanya Barang; F&B tanpa pakaian; barcode stabil', () => {
+  const retail = P.jalankan("katalogContoh_('Retail')");
+  pastikan(retail.item.length > 20 && retail.item.every((c) => c[1] === 'Barang') && !retail.resep.length, 'retail hanya barang');
+  const fnb = P.jalankan("katalogContoh_('F&B')");
+  pastikan(fnb.item.some((c) => c[1] === 'Menu') && fnb.item.some((c) => c[1] === 'Bahan') && fnb.resep.length > 0, 'fnb bahan+menu+resep');
+  pastikan(!fnb.item.some((c) => c[2] === 'Pakaian'), 'fnb tanpa pakaian');
+  const penuh = P.jalankan("katalogContoh_('Campuran')");
+  sama(penuh.item.length, kat.item.length);
+  sama(retail.item.find((c) => c[0] === 'Gula Pasir 1 kg')[9], 1, 'nomor katalog penuh dipertahankan');
+});
 
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');

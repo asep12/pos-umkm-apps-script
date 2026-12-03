@@ -432,13 +432,10 @@
           <h2 style="margin-bottom:14px">Pengaturan toko</h2>
           <label>Nama usaha <input id="at-nama" maxlength="100"></label>
           <label>Alamat <input id="at-alamat" maxlength="200"></label>
-          <div class="dua-kolom">
-            <label>Telepon <input id="at-telepon" maxlength="30" inputmode="tel"></label>
-            <label>Mode usaha
-              <select id="at-mode"><option>Retail</option><option>F&amp;B</option><option>Campuran</option></select>
-            </label>
-          </div>
-          <p class="bantu">Retail menyembunyikan tipe Bahan/Menu dan resep.</p>
+          <label>Telepon <input id="at-telepon" maxlength="30" inputmode="tel"></label>
+          <span id="at-jenis-label" class="label-foto">Jenis usaha</span>
+          <div id="at-jenis" class="pilihan-jenis" role="radiogroup" aria-labelledby="at-jenis-label"></div>
+          <p class="bantu">Mengganti jenis usaha tidak menghapus data, hanya menyesuaikan tampilan.</p>
           <div class="dua-kolom">
             <label>Pajak (%) <input id="at-pajak" inputmode="decimal" placeholder="0"></label>
             <label>Prefix nota <input id="at-prefix" maxlength="10" autocapitalize="characters"></label>
@@ -707,6 +704,34 @@
     </div>
   </div>
 
+  <!-- ================= MODAL PILIH JENIS USAHA (dari Mulai cepat) ================= -->
+  <div id="modal-pilih-jenis" class="modal" hidden>
+    <div class="isi-modal lebar" role="dialog" aria-modal="true" aria-labelledby="judul-pilih-jenis">
+      <div class="kepala-modal">
+        <h2 id="judul-pilih-jenis">Pilih jenis usaha</h2>
+        <button id="tutup-pilih-jenis" class="tombol ikon teks" type="button" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p class="bantu" style="margin-top:0">Menentukan fitur yang tampil. Bisa diganti kapan saja di Admin; data tidak dihapus.</p>
+      <div id="mj-pilihan" class="pilihan-jenis" role="radiogroup" aria-labelledby="judul-pilih-jenis"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL KONFIRMASI GANTI JENIS USAHA ================= -->
+  <div id="modal-ganti-jenis" class="modal" hidden>
+    <div class="isi-modal" role="alertdialog" aria-modal="true" aria-labelledby="judul-ganti-jenis" aria-describedby="isi-ganti-jenis">
+      <div class="kepala-modal">
+        <h2 id="judul-ganti-jenis">Ganti jenis usaha?</h2>
+      </div>
+      <p id="isi-ganti-jenis" style="margin-top:0"></p>
+      <p class="bantu">Data item, resep, transaksi, dan stok tidak dihapus. Hanya tampilan yang menyesuaikan.</p>
+      <div class="baris-aksi">
+        <button id="batal-ganti-jenis" class="tombol" type="button" data-fokus-awal>Batal</button>
+        <button id="ok-ganti-jenis" class="tombol utama" type="button">Ganti jenis usaha</button>
+      </div>
+      <p id="gj-pesan" class="pesan-galat" role="alert"></p>
+    </div>
+  </div>
+
   <!-- ================= MODAL BILL TERBUKA ================= -->
   <div id="modal-bill" class="modal" hidden>
     <div class="isi-modal lebar" role="dialog" aria-modal="true" aria-labelledby="judul-bill">
@@ -776,7 +801,7 @@
       <div class="dua-kolom">
         <label>Kategori <select id="hm-kategori"></select></label>
         <label>Tipe
-          <select id="hm-tipe"><option value="">Barang & Menu</option><option>Barang</option><option>Menu</option></select>
+          <select id="hm-tipe"><option value="" data-teks-retail="Semua barang">Barang & Menu</option><option>Barang</option><option>Menu</option></select>
         </label>
       </div>
       <div id="hm-mode" class="segmen dua" role="group" aria-label="Cara mengubah">

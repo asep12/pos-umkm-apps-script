@@ -512,6 +512,22 @@
   .bagian-golongan .segmen { margin-bottom: 0; }
   .bagian-golongan .bantu { margin: 6px 0 0; }
   .segmen button[aria-checked="true"] { background: var(--utama-muda); border-color: var(--utama); color: var(--utama-kuat); }
+  /* Pilihan jenis usaha: kartu radio */
+  .pilihan-jenis { display: grid; gap: 8px; margin-bottom: 8px; }
+  @media (min-width: 720px) { #at-jenis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .kartu-jenis {
+    display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; row-gap: 2px; align-items: start; text-align: left;
+    min-height: 44px; padding: 12px 14px; border: 1px solid var(--garis); border-radius: 12px;
+    background: var(--kartu); color: var(--teks); font: inherit; cursor: pointer;
+  }
+  .kartu-jenis b { font-family: var(--font-judul); font-size: 15px; }
+  .kartu-jenis small { grid-column: 2; font-size: 13px; line-height: 1.45; color: var(--teks-redup); }
+  .kartu-jenis .titik { grid-row: 1; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--garis-kuat); background: var(--input); }
+  .kartu-jenis[aria-checked="true"] { border-color: var(--utama); background: var(--utama-muda); }
+  .kartu-jenis[aria-checked="true"] .titik { border-color: var(--utama); background: radial-gradient(circle, var(--utama) 0 4px, var(--input) 5px); }
+  @media (hover: hover) { .kartu-jenis:hover { border-color: var(--utama); } }
+  .baris-aksi { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .baris-aksi .tombol { min-height: 44px; }
   .saran-harga { display: grid; gap: 8px; margin-bottom: 4px; }
   .pilihan-harga { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   @media (min-width: 600px) { .pilihan-harga { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
