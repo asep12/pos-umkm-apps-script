@@ -11,7 +11,7 @@ const vm = require('vm');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
-const FILE_GS = ['Code.js', 'Db.js', 'Logika.js', 'Pengaturan.js', 'Auth.js', 'Item.js', 'Resep.js', 'Transaksi.js', 'Stok.js', 'Laporan.js', 'Kas.js', 'Bill.js', 'Contoh.js', 'Setup.js', 'Tes.js'];
+const FILE_GS = ['Code.js', 'Db.js', 'Logika.js', 'Pengaturan.js', 'Auth.js', 'Item.js', 'Resep.js', 'Transaksi.js', 'Stok.js', 'Laporan.js', 'Kas.js', 'Keuangan.js', 'Bill.js', 'Contoh.js', 'Setup.js', 'Tes.js'];
 
 function nilaiSel(v) {
   if (typeof v === 'string') {

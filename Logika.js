@@ -786,24 +786,132 @@ function normalisasiBill_(input) {
 
 // ---------- Kas & shift ----------
 
-const KATEGORI_KAS = Object.freeze({
-  Masuk: ['Tambahan modal', 'Pendapatan lain', 'Lainnya'],
-  Keluar: ['Operasional', 'Belanja stok', 'Gaji', 'Setoran ke pemilik', 'Lainnya'],
-});
-// Kas keluar yang mengurangi laba. "Belanja stok" sudah tercermin di HPP, "Setoran" hanya memindah uang.
-const KAS_BIAYA = Object.freeze(['Operasional', 'Gaji', 'Lainnya']);
-const KAS_PENDAPATAN = Object.freeze(['Pendapatan lain']);
+// Kategori kas berbahasa sehari-hari; pembukuan diatur lewat `kelompok` (pengguna tidak memilih debit/kredit).
+//  BEBAN mengurangi laba; STOK mengurangi kas tetapi tidak laba (sudah tercermin di HPP penjualan);
+//  ASET = investasi; PRIVE & MODAL = pendanaan; PENDAPATAN = pendapatan lain; PINDAH = pindah antar dompet.
+const DAFTAR_KATEGORI_KAS = Object.freeze([
+  { nama: 'Belanja stok & bahan', jenis: 'Keluar', kelompok: 'STOK' },
+  { nama: 'Sewa tempat', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Listrik, air & internet', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Gaji & fee karyawan', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Makan karyawan', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Operasional', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Biaya admin bank & MDR', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Perlengkapan & peralatan', jenis: 'Keluar', kelompok: 'ASET' },
+  { nama: 'Ambil uang pemilik', jenis: 'Keluar', kelompok: 'PRIVE' },
+  { nama: 'Lainnya', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Tambahan modal', jenis: 'Masuk', kelompok: 'MODAL' },
+  { nama: 'Pendapatan lain', jenis: 'Masuk', kelompok: 'PENDAPATAN' },
+  { nama: 'Lainnya', jenis: 'Masuk', kelompok: 'PENDAPATAN' },
+]);
+// Nama kategori lama yang sudah tersimpan di sheet Kas (tetap terbaca & tetap diterima sebagai masukan).
+const KATEGORI_KAS_LAMA = Object.freeze([
+  { nama: 'Belanja stok', jenis: 'Keluar', kelompok: 'STOK' },
+  { nama: 'Gaji', jenis: 'Keluar', kelompok: 'BEBAN' },
+  { nama: 'Setoran ke pemilik', jenis: 'Keluar', kelompok: 'PRIVE' },
+]);
+// Kategori pasangan "Pindah uang" dibuat sistem lewat pindahUang; tidak bisa dipilih di catatKas.
+const KATEGORI_PINDAH_UANG = 'Pindah uang';
+const KELOMPOK_KAS = Object.freeze(['BEBAN', 'STOK', 'ASET', 'PRIVE', 'MODAL', 'PENDAPATAN', 'PINDAH']);
+const DOMPET = Object.freeze(['Tunai', 'Bank']);
+const MAKS_HARI_MUNDUR_KAS = 400;
+
+/** Daftar kategori yang boleh dipilih pengguna (tanpa PINDAH): [{nama, jenis, kelompok}]. */
+function kategoriKasPilihan_() {
+  return DAFTAR_KATEGORI_KAS.map(function (k) { return { nama: k.nama, jenis: k.jenis, kelompok: k.kelompok }; });
+}
+
+/** Bentuk lama {Masuk:[nama], Keluar:[nama]} untuk tampilan yang belum memakai kelompok. */
+function kategoriKasPerJenis_() {
+  const r = { Masuk: [], Keluar: [] };
+  DAFTAR_KATEGORI_KAS.forEach(function (k) { r[k.jenis].push(k.nama); });
+  return r;
+}
+
+/** Semua nama kategori yang mungkin tersimpan di sheet (baru, lama, pindah uang), unik — untuk dropdown sheet. */
+function namaKategoriKasSemua_() {
+  const nama = [];
+  DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA).forEach(function (k) { if (nama.indexOf(k.nama) === -1) nama.push(k.nama); });
+  nama.push(KATEGORI_PINDAH_UANG);
+  return nama;
+}
+
+/** Kelompok sebuah kategori; nama tak dikenal: Keluar = BEBAN, Masuk = PENDAPATAN (aman bagi data lama). */
+function kelompokKas_(jenis, kategori) {
+  if (kategori === KATEGORI_PINDAH_UANG) return 'PINDAH';
+  const semua = DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA);
+  for (let i = 0; i < semua.length; i++) {
+    if (semua[i].jenis === jenis && semua[i].nama === kategori) return semua[i].kelompok;
+  }
+  return jenis === 'Masuk' ? 'PENDAPATAN' : 'BEBAN';
+}
+
 const PECAHAN_UANG = Object.freeze([100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100]);
 
-function normalisasiKas_(input) {
+/**
+ * Validasi catatan kas. `admin` = true membuka tanggal mundur & dompet; Kasir selalu tunai & sekarang.
+ * tanggal: 'yyyy-MM-dd' (maks hari ini, maks 400 hari ke belakang) atau kosong = sekarang.
+ */
+function normalisasiKas_(input, admin, hariIni) {
   if (!input || typeof input !== 'object') throw galat_('VALIDASI', 'Data kas tidak valid.');
   const jenis = String(input.jenis || '');
-  if (!KATEGORI_KAS[jenis]) throw galat_('VALIDASI', 'Jenis kas harus Masuk atau Keluar.');
+  if (jenis !== 'Masuk' && jenis !== 'Keluar') throw galat_('VALIDASI', 'Jenis kas harus Masuk atau Keluar.');
   const kategori = String(input.kategori || '');
-  if (KATEGORI_KAS[jenis].indexOf(kategori) === -1) throw galat_('VALIDASI', 'Kategori kas tidak dikenal.');
+  const semua = DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA);
+  if (!semua.some(function (k) { return k.jenis === jenis && k.nama === kategori; })) throw galat_('VALIDASI', 'Kategori kas tidak dikenal.');
   const jumlah = bulatUang_(angkaBersih_(input.jumlah, 'Jumlah', { lebihDari: 0 }));
   if (!(jumlah > 0)) throw galat_('VALIDASI', 'Jumlah harus lebih dari 0.');
-  return { jenis: jenis, kategori: kategori, jumlah: jumlah, keterangan: teksBersih_(input.keterangan, 200, 'Keterangan', kategori === 'Lainnya') };
+  const hasil = {
+    jenis: jenis, kategori: kategori, jumlah: jumlah, kelompok: kelompokKas_(jenis, kategori), dompet: 'Tunai', tanggal: '',
+    keterangan: teksBersih_(input.keterangan, 200, 'Keterangan', kategori === 'Lainnya'),
+  };
+  if (admin) {
+    hasil.dompet = normalisasiDompet_(input.dompet);
+    hasil.tanggal = normalisasiTanggalKas_(input.tanggal, hariIni);
+  }
+  return hasil;
+}
+
+function normalisasiDompet_(v) {
+  const d = v === undefined || v === null || v === '' ? 'Tunai' : String(v);
+  if (DOMPET.indexOf(d) === -1) throw galat_('VALIDASI', 'Dompet harus Tunai atau Bank.');
+  return d;
+}
+
+/** '' (kosong = sekarang) atau 'yyyy-MM-dd' dalam rentang [hariIni − 400 hari, hariIni]. */
+function normalisasiTanggalKas_(v, hariIni) {
+  if (v === undefined || v === null || v === '') return '';
+  const t = String(v);
+  if (!validTanggal_(t)) throw galat_('VALIDASI', 'Format tanggal harus YYYY-MM-DD.');
+  if (t > hariIni) throw galat_('VALIDASI', 'Tanggal kas tidak boleh di masa depan.');
+  if (t < geserHari_(hariIni, -MAKS_HARI_MUNDUR_KAS)) throw galat_('VALIDASI', 'Tanggal kas maksimal ' + MAKS_HARI_MUNDUR_KAS + ' hari ke belakang.');
+  return t;
+}
+
+/** Validasi pindah uang antar dompet. */
+function normalisasiPindahUang_(input, hariIni) {
+  if (!input || typeof input !== 'object') throw galat_('VALIDASI', 'Data pindah uang tidak valid.');
+  const dari = String(input.dari || '');
+  const ke = String(input.ke || '');
+  if (DOMPET.indexOf(dari) === -1 || DOMPET.indexOf(ke) === -1) throw galat_('VALIDASI', 'Dompet harus Tunai atau Bank.');
+  if (dari === ke) throw galat_('VALIDASI', 'Dompet asal dan tujuan tidak boleh sama.');
+  const jumlah = bulatUang_(angkaBersih_(input.jumlah, 'Jumlah', { lebihDari: 0 }));
+  if (!(jumlah > 0)) throw galat_('VALIDASI', 'Jumlah harus lebih dari 0.');
+  return {
+    dari: dari, ke: ke, jumlah: jumlah, tanggal: normalisasiTanggalKas_(input.tanggal, hariIni),
+    keterangan: teksBersih_(input.keterangan, 200, 'Keterangan'),
+  };
+}
+
+/** Selisih zona Indonesia terhadap UTC (jam); zona lain dianggap WIB. */
+function selisihJamZona_(zona) {
+  return { 'Asia/Jakarta': 7, 'Asia/Makassar': 8, 'Asia/Jayapura': 9 }[zona] || 7;
+}
+
+/** Date untuk tanggal 'yyyy-MM-dd' pukul `jam` waktu setempat (kas bertanggal mundur dicatat tengah hari). */
+function waktuDariTanggal_(ymd, jam, zona) {
+  const p = ymd.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2], jam - selisihJamZona_(zona), 0, 0));
 }
 
 /** Total uang dari hitungan per pecahan {100000: 3, 5000: 2, ...}. */
@@ -834,6 +942,7 @@ function rekapShift_(modalAwal, trx, kas) {
     else r.penjualanNonTunai += t.total;
   });
   kas.forEach(function (k) {
+    if (k.status === 'Batal' || (k.dompet && k.dompet !== 'Tunai')) return;
     if (k.jenis === 'Masuk') r.kasMasuk += k.jumlah;
     else r.kasKeluar += k.jumlah;
   });
@@ -841,15 +950,20 @@ function rekapShift_(modalAwal, trx, kas) {
   return r;
 }
 
-/** Ringkasan arus kas untuk laporan: biaya & pendapatan lain dipakai menghitung laba bersih. */
+/**
+ * Ringkasan arus kas untuk laporan: biaya & pendapatan lain dipakai menghitung laba bersih.
+ * Entri Batal dan pindah uang antar dompet (PINDAH) tidak dihitung.
+ */
 function ringkasKas_(kas) {
   const r = { masuk: 0, keluar: 0, biaya: 0, pendapatanLain: 0, perKategori: [] };
   const peta = {};
   kas.forEach(function (k) {
+    const kelompok = k.kelompok || kelompokKas_(k.jenis, k.kategori);
+    if (k.status === 'Batal' || kelompok === 'PINDAH') return;
     if (k.jenis === 'Masuk') r.masuk += k.jumlah;
     else r.keluar += k.jumlah;
-    if (k.jenis === 'Keluar' && KAS_BIAYA.indexOf(k.kategori) !== -1) r.biaya += k.jumlah;
-    if (k.jenis === 'Masuk' && KAS_PENDAPATAN.indexOf(k.kategori) !== -1) r.pendapatanLain += k.jumlah;
+    if (k.jenis === 'Keluar' && kelompok === 'BEBAN') r.biaya += k.jumlah;
+    if (k.jenis === 'Masuk' && kelompok === 'PENDAPATAN') r.pendapatanLain += k.jumlah;
     const kunci = k.jenis + '|' + k.kategori;
     if (!peta[kunci]) {
       peta[kunci] = { jenis: k.jenis, kategori: k.kategori, jumlah: 0, total: 0 };
@@ -987,4 +1101,330 @@ function validasiDataFoto_(dataUrl) {
   }
   if (s.length > MAKS_DATA_FOTO) throw galat_('VALIDASI', 'Foto terlalu besar setelah dikecilkan. Coba foto lain.');
   return s;
+}
+
+// ---------- Keuangan: saldo awal, cocokkan uang masuk, laporan keuangan ----------
+
+const MAKS_BARIS_PENGELUARAN = 500;
+const MAKS_BARIS_COCOKKAN = 200;
+const NAMA_HARI_ID = Object.freeze(['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']);
+const NAMA_BULAN_ID = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']);
+
+/**
+ * Bagian pengaturan keuangan dari input form → {KUNCI: nilai}. Kunci yang tidak dikirim TIDAK ikut
+ * (tampilan lama tidak boleh mengosongkan saldo awal yang sudah tersimpan).
+ */
+function normalisasiKeuangan_(input) {
+  const hasil = {};
+  const ada = function (v) { return v !== undefined && v !== null; };
+  if (!input || typeof input !== 'object') return hasil;
+  if (ada(input.saldoAwalTunai)) hasil.SALDO_AWAL_TUNAI = bulatUang_(angkaBersih_(input.saldoAwalTunai, 'Saldo awal tunai', { min: 0, bawaan: 0 }));
+  if (ada(input.saldoAwalBank)) hasil.SALDO_AWAL_BANK = bulatUang_(angkaBersih_(input.saldoAwalBank, 'Saldo awal bank', { min: 0, bawaan: 0 }));
+  if (ada(input.tanggalMulaiKeuangan)) {
+    const t = String(input.tanggalMulaiKeuangan).trim();
+    if (t && !validTanggal_(t)) throw galat_('VALIDASI', 'Tanggal mulai pembukuan harus berformat YYYY-MM-DD.');
+    hasil.TANGGAL_MULAI_KEUANGAN = t;
+  }
+  return hasil;
+}
+
+/** Nilai pengaturan keuangan dari sheet (Sheets bisa mengubah teks tanggal menjadi Date/ISO) → bentuk aman. */
+function keuanganDariPengaturan_(atur) {
+  const t = String(atur.TANGGAL_MULAI_KEUANGAN || '').slice(0, 10);
+  return {
+    saldoAwalTunai: Math.max(0, bulatUang_(atur.SALDO_AWAL_TUNAI)),
+    saldoAwalBank: Math.max(0, bulatUang_(atur.SALDO_AWAL_BANK)),
+    tanggalMulaiKeuangan: validTanggal_(t) ? t : '',
+  };
+}
+
+/** Penjualan non-tunai (bukan Batal) per hari × metode: [{tanggal, metode, jumlahNota, penjualan}]. */
+function agregatPenjualanNonTunai_(trx) {
+  const peta = {};
+  const daftar = [];
+  trx.forEach(function (t) {
+    if (t.status === 'Batal' || t.metode === 'Tunai') return;
+    const kunci = t.hari + '|' + t.metode;
+    if (!peta[kunci]) {
+      peta[kunci] = { tanggal: t.hari, metode: t.metode, jumlahNota: 0, penjualan: 0 };
+      daftar.push(peta[kunci]);
+    }
+    peta[kunci].jumlahNota++;
+    peta[kunci].penjualan += t.total;
+  });
+  return daftar;
+}
+
+/**
+ * Gabungkan penjualan non-tunai dengan uang yang sudah dicocokkan.
+ * tersimpan: [{tanggal, metode, penjualan (saat dicocokkan), diterima}].
+ * Bila penjualan berubah sesudah dicocokkan (mis. void) → status 'berubah' dan potongan dihitung ulang dari penjualan terbaru.
+ */
+function susunCocokkan_(agregat, tersimpan) {
+  const simpan = {};
+  tersimpan.forEach(function (e) { simpan[e.tanggal + '|' + e.metode] = e; });
+  const baris = agregat.map(function (a) {
+    const e = simpan[a.tanggal + '|' + a.metode];
+    const b = { tanggal: a.tanggal, metode: a.metode, jumlahNota: a.jumlahNota, penjualan: a.penjualan, diterima: null, potongan: null, persen: null, status: 'belum' };
+    if (e) {
+      b.diterima = e.diterima;
+      b.potongan = Math.max(0, a.penjualan - e.diterima);
+      b.persen = a.penjualan > 0 ? Math.round((b.potongan / a.penjualan) * 10000) / 100 : 0;
+      b.status = e.penjualan === a.penjualan ? 'cocok' : 'berubah';
+    }
+    return b;
+  });
+  return baris.sort(function (x, y) {
+    if (x.tanggal !== y.tanggal) return x.tanggal < y.tanggal ? 1 : -1;
+    return METODE.indexOf(x.metode) - METODE.indexOf(y.metode);
+  });
+}
+
+/** Validasi masukan simpanCocokkan: [{tanggal, metode, diterima}] → daftar bersih (belum dicek terhadap penjualan). */
+function normalisasiCocokkan_(input, hariIni) {
+  if (!Array.isArray(input) || !input.length) throw galat_('VALIDASI', 'Tidak ada data yang dicocokkan.');
+  if (input.length > MAKS_BARIS_COCOKKAN) throw galat_('VALIDASI', 'Maksimal ' + MAKS_BARIS_COCOKKAN + ' baris sekali simpan.');
+  const sudah = {};
+  return input.map(function (b, i) {
+    const no = 'Baris ' + (i + 1) + ': ';
+    if (!b || typeof b !== 'object') throw galat_('VALIDASI', no + 'data tidak valid.');
+    const tanggal = String(b.tanggal || '');
+    if (!validTanggal_(tanggal)) throw galat_('VALIDASI', no + 'format tanggal harus YYYY-MM-DD.');
+    if (tanggal > hariIni) throw galat_('VALIDASI', no + 'tanggal tidak boleh di masa depan.');
+    const metode = String(b.metode || '');
+    if (METODE.indexOf(metode) === -1 || metode === 'Tunai') throw galat_('VALIDASI', no + 'metode harus QRIS atau Transfer.');
+    const kunci = tanggal + '|' + metode;
+    if (sudah[kunci]) throw galat_('VALIDASI', no + 'tanggal & metode muncul dua kali.');
+    sudah[kunci] = true;
+    let diterima;
+    try {
+      diterima = bulatUang_(angkaBersih_(b.diterima, 'Uang diterima', { min: 0 }));
+    } catch (e) {
+      throw galat_('VALIDASI', no + e.message);
+    }
+    return { tanggal: tanggal, metode: metode, diterima: diterima };
+  });
+}
+
+function labelHariId_(ymd) {
+  const d = new Date(ymd + 'T00:00:00Z');
+  return NAMA_HARI_ID[d.getUTCDay()] + ', ' + ymd.slice(8, 10) + ' ' + NAMA_BULAN_ID[Number(ymd.slice(5, 7)) - 1];
+}
+
+function labelBulanId_(ym) {
+  return NAMA_BULAN_ID[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
+}
+
+/**
+ * Laporan keuangan (laba rugi, arus kas, saldo per dompet, rincian, daftar kas) untuk dari..sampai.
+ * data: {
+ *   toko:{nama,alamat,telepon}, mulai:'yyyy-MM-dd'|'', saldoAwal:{Tunai,Bank},
+ *   trx:[{noNota,hari,metode,status,subtotal,diskon,pajak,total}]  — termasuk riwayat sebelum `dari` (untuk kas awal),
+ *   detail:[{noNota,qty,hpp}]                                      — cukup untuk nota dalam periode,
+ *   kas:[{id,tanggal:'yyyy-MM-dd HH:mm',jenis,kategori,jumlah,keterangan,user,dompet,status,kelompok?}],
+ *   cocokkan:[{tanggal,metode,penjualan,diterima}] }
+ * Aturan: penjualan Tunai → dompet Tunai; QRIS/Transfer → dompet Bank (bruto), potongan MDR (hasil Cocokkan) mengurangi Bank
+ * dan menjadi beban. Penjualan bersih = subtotal − diskon (tanpa pajak; pajak dipungut ditampilkan terpisah). Belanja stok
+ * mengurangi kas, bukan laba. Pindah uang hanya menggeser saldo antar dompet. Kas Batal & nota Batal diabaikan.
+ */
+function hitungLaporanKeuangan_(data, dari, sampai) {
+  const mulai = data.mulai || '';
+  const hariRentang = daftarHari_(dari, sampai);
+  const satuan = hariRentang.length <= 62 ? 'hari' : 'bulan';
+  const kunciBucket = function (h) { return satuan === 'hari' ? h : h.slice(0, 7); };
+  const bucket = {};
+  const urutBucket = [];
+  hariRentang.forEach(function (h) {
+    const k = kunciBucket(h);
+    if (bucket[k]) return;
+    bucket[k] = { kunci: k, label: satuan === 'hari' ? labelHariId_(h) : labelBulanId_(k), penjualan: 0, hpp: 0, beban: 0, pendapatanLain: 0, kasMasuk: 0, kasKeluar: 0 };
+    urutBucket.push(k);
+  });
+  const diBucket = function (h) { return bucket[kunciBucket(h)]; };
+  const dipakai = function (h) { return !mulai || h >= mulai; };
+  const dalamPeriode = function (h) { return h >= dari && h <= sampai && dipakai(h); };
+
+  const sa = data.saldoAwal || {};
+  const dompet = {
+    Tunai: { id: 'Tunai', nama: 'Dompet tunai (laci & brankas)', awal: bulatUang_(sa.Tunai), masuk: 0, keluar: 0 },
+    Bank: { id: 'Bank', nama: 'Rekening bank & QRIS', awal: bulatUang_(sa.Bank), masuk: 0, keluar: 0 },
+  };
+  // Mutasi dompet: sebelum `dari` menambah saldo awal periode, di dalam periode menjadi masuk/keluar.
+  const mutasi = function (hari, id, masuk, keluar) {
+    if (!dipakai(hari) || hari > sampai) return;
+    const d = dompet[id] || dompet.Tunai;
+    if (hari < dari) d.awal += masuk - keluar;
+    else {
+      d.masuk += masuk;
+      d.keluar += keluar;
+    }
+  };
+
+  // --- Penjualan ---
+  const lunas = data.trx.filter(function (t) { return t.status !== 'Batal' && dipakai(t.hari) && t.hari <= sampai; });
+  const notaPeriode = {};
+  const jual = { kotor: 0, diskon: 0, pajak: 0, tunai: 0, bank: 0 };
+  const perMetode = {};
+  METODE.forEach(function (m) { perMetode[m] = { metode: m, jumlahNota: 0, total: 0 }; });
+  lunas.forEach(function (t) {
+    mutasi(t.hari, t.metode === 'Tunai' ? 'Tunai' : 'Bank', t.total, 0);
+    if (!dalamPeriode(t.hari)) return;
+    notaPeriode[t.noNota] = t.hari;
+    jual.kotor += t.subtotal;
+    jual.diskon += t.diskon;
+    jual.pajak += t.pajak;
+    if (t.metode === 'Tunai') jual.tunai += t.total;
+    else jual.bank += t.total;
+    const m = perMetode[t.metode] || (perMetode[t.metode] = { metode: t.metode, jumlahNota: 0, total: 0 });
+    m.jumlahNota++;
+    m.total += t.total;
+    const b = diBucket(t.hari);
+    b.penjualan += t.subtotal - t.diskon;
+    b.kasMasuk += t.total;
+  });
+  const penjualanBersih = jual.kotor - jual.diskon;
+  let hpp = 0;
+  data.detail.forEach(function (d) {
+    const h = notaPeriode[d.noNota];
+    if (!h) return;
+    const nilai = bulatUang_(d.hpp * d.qty);
+    hpp += nilai;
+    diBucket(h).hpp += nilai;
+  });
+
+  // --- Potongan MDR dari Cocokkan ---
+  const cocok = susunCocokkan_(agregatPenjualanNonTunai_(lunas), data.cocokkan || []);
+  let potonganMdr = 0;
+  let belumCocok = 0;
+  cocok.forEach(function (c) {
+    if (c.potongan) {
+      mutasi(c.tanggal, 'Bank', 0, c.potongan);
+      if (dalamPeriode(c.tanggal)) {
+        potonganMdr += c.potongan;
+        diBucket(c.tanggal).beban += c.potongan;
+        diBucket(c.tanggal).kasMasuk -= c.potongan;
+      }
+    }
+    if (dalamPeriode(c.tanggal) && c.status !== 'cocok') belumCocok++;
+  });
+
+  // --- Kas ---
+  const pendapatan = {};
+  const bebanKat = {};
+  const aliran = { STOK: {}, ASET: {}, PRIVE: {}, MODAL: {} };
+  let kasMasukEntri = 0;
+  let kasKeluarEntri = 0;
+  const labelKat = function (e) { return e.jenis === 'Masuk' && e.kategori === 'Lainnya' ? 'Pemasukan lainnya' : e.kategori; };
+  const tambah = function (peta, label, nilai) { peta[label] = (peta[label] || 0) + nilai; };
+  const kasPeriode = [];
+  data.kas.forEach(function (e) {
+    const hari = String(e.tanggal).slice(0, 10);
+    if (!dipakai(hari) || hari > sampai) return;
+    if (e.status !== 'Batal') mutasi(hari, e.dompet || 'Tunai', e.jenis === 'Masuk' ? e.jumlah : 0, e.jenis === 'Keluar' ? e.jumlah : 0);
+    if (hari >= dari) kasPeriode.push(e);
+    if (e.status === 'Batal' || !dalamPeriode(hari)) return;
+    const kelompok = e.kelompok || kelompokKas_(e.jenis, e.kategori);
+    if (kelompok === 'PINDAH') return;
+    const masuk = e.jenis === 'Masuk';
+    const bertanda = masuk ? e.jumlah : -e.jumlah;
+    const b = diBucket(hari);
+    if (masuk) {
+      kasMasukEntri += e.jumlah;
+      b.kasMasuk += e.jumlah;
+    } else {
+      kasKeluarEntri += e.jumlah;
+      b.kasKeluar += e.jumlah;
+    }
+    if (kelompok === 'PENDAPATAN') {
+      tambah(pendapatan, labelKat(e), bertanda);
+      b.pendapatanLain += bertanda;
+    } else if (kelompok === 'BEBAN') {
+      tambah(bebanKat, labelKat(e), -bertanda);
+      b.beban -= bertanda;
+    } else if (aliran[kelompok]) {
+      tambah(aliran[kelompok], labelKat(e), bertanda);
+    }
+  });
+
+  const daftarNilai = function (peta) {
+    return Object.keys(peta).map(function (k) { return { nama: k, nilai: bulatUang_(peta[k]) }; })
+      .filter(function (x) { return x.nilai !== 0; })
+      .sort(function (a, b) { return Math.abs(b.nilai) - Math.abs(a.nilai); });
+  };
+  const pendapatanLain = daftarNilai(pendapatan);
+  const totalPendapatanLain = pendapatanLain.reduce(function (s, x) { return s + x.nilai; }, 0);
+  const beban = daftarNilai(bebanKat).map(function (x) {
+    return { nama: x.nama, nilai: x.nilai, persen: penjualanBersih > 0 ? Math.round((x.nilai / penjualanBersih) * 1000) / 10 : 0 };
+  });
+  const totalBeban = beban.reduce(function (s, x) { return s + x.nilai; }, 0) + potonganMdr;
+  const labaKotor = penjualanBersih - hpp;
+  const labaBersih = labaKotor + totalPendapatanLain - totalBeban;
+
+  // --- Arus kas ---
+  const garis = function (peta) { return daftarNilai(peta).map(function (x) { return { label: x.nama, nilai: x.nilai }; }); };
+  const operasi = [
+    { label: 'Penerimaan penjualan (tunai)', nilai: jual.tunai },
+    { label: 'Penerimaan penjualan (bank, bersih potongan)', nilai: jual.bank - potonganMdr },
+  ].concat(
+    pendapatanLain.map(function (x) { return { label: x.nama, nilai: x.nilai }; }),
+    garis(aliran.STOK),
+    beban.map(function (x) { return { label: x.nama, nilai: -x.nilai }; })
+  );
+  const jumlahkan = function (baris) { return baris.reduce(function (s, x) { return s + x.nilai; }, 0); };
+  const kegiatan = [
+    { kode: 'OPERASI', nama: 'Kegiatan operasional', baris: operasi },
+    { kode: 'INVESTASI', nama: 'Kegiatan investasi', baris: garis(aliran.ASET) },
+    { kode: 'PENDANAAN', nama: 'Kegiatan pendanaan', baris: garis(aliran.MODAL).concat(garis(aliran.PRIVE)) },
+  ].map(function (k) { return { kode: k.kode, nama: k.nama, baris: k.baris, total: jumlahkan(k.baris) }; });
+  const kenaikan = kegiatan.reduce(function (s, k) { return s + k.total; }, 0);
+  const kasAwal = dompet.Tunai.awal + dompet.Bank.awal;
+
+  const dompetList = [dompet.Tunai, dompet.Bank].map(function (d) {
+    return { id: d.id, nama: d.nama, awal: d.awal, masuk: d.masuk, keluar: d.keluar, akhir: d.awal + d.masuk - d.keluar };
+  });
+
+  const pengeluaran = kasPeriode.slice().sort(function (a, b) {
+    if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? 1 : -1;
+    return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+  }).slice(0, MAKS_BARIS_PENGELUARAN).map(function (e) {
+    return {
+      id: e.id, tanggal: e.tanggal, jenis: e.jenis, kategori: e.kategori, kelompok: e.kelompok || kelompokKas_(e.jenis, e.kategori),
+      dompet: e.dompet || 'Tunai', jumlah: e.jumlah, keterangan: e.keterangan || '', user: e.user || '', status: e.status === 'Batal' ? 'Batal' : 'Aktif',
+    };
+  });
+
+  const catatan = [
+    'Belanja stok & bahan tidak mengurangi laba karena sudah dihitung di HPP saat barang terjual, tetapi tetap mengurangi kas.',
+    'Pajak yang dipungut bukan pendapatan: penjualan bersih tidak memuat pajak, sedangkan uang masuk (kas) sudah memuatnya.',
+    'Pindah uang antar dompet hanya menggeser saldo; total kas tidak berubah.',
+  ];
+  if (belumCocok) catatan.push(belumCocok + ' penjualan QRIS/Transfer belum dicocokkan (atau berubah); potongan dianggap Rp 0 sampai dicocokkan.');
+  if (mulai && dari < mulai) catatan.push('Data sebelum ' + mulai + ' tidak dihitung (tanggal mulai pembukuan).');
+
+  return {
+    periode: { dari: dari, sampai: sampai, satuan: satuan },
+    toko: data.toko || { nama: '', alamat: '', telepon: '' },
+    ringkasan: {
+      penjualanBersih: penjualanBersih, labaKotor: labaKotor, totalBeban: totalBeban, labaBersih: labaBersih,
+      kasMasuk: jual.tunai + jual.bank - potonganMdr + kasMasukEntri, kasKeluar: kasKeluarEntri,
+      saldoKasAkhir: dompetList[0].akhir + dompetList[1].akhir, belumCocok: belumCocok,
+    },
+    labaRugi: {
+      penjualanKotor: jual.kotor, diskon: jual.diskon, penjualanBersih: penjualanBersih, pajak: jual.pajak, hpp: hpp, labaKotor: labaKotor,
+      pendapatanLain: pendapatanLain, totalPendapatanLain: totalPendapatanLain, beban: beban, potonganMdr: potonganMdr,
+      totalBeban: totalBeban, labaBersih: labaBersih,
+    },
+    arusKas: { kasAwal: kasAwal, kegiatan: kegiatan, kenaikan: kenaikan, kasAkhir: kasAwal + kenaikan },
+    dompet: dompetList,
+    penjualanPerMetode: Object.keys(perMetode).map(function (m) { return perMetode[m]; }),
+    rincian: urutBucket.map(function (k) {
+      const b = bucket[k];
+      return {
+        kunci: b.kunci, label: b.label, penjualan: b.penjualan, hpp: b.hpp, beban: b.beban,
+        labaBersih: b.penjualan - b.hpp + b.pendapatanLain - b.beban, kasMasuk: b.kasMasuk, kasKeluar: b.kasKeluar,
+      };
+    }),
+    pengeluaran: pengeluaran,
+    catatan: catatan,
+  };
 }
