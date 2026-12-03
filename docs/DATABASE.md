@@ -53,12 +53,33 @@
 **Pengguna** (mutable) — `Username, Nama, PIN Hash, Salt, Role, Aktif, Ganti PIN*`
 - `Username` unik, huruf kecil. `Ganti PIN = Ya` memaksa ganti PIN saat login berikutnya.
 
-**Pengaturan** (mutable, `Kunci | Nilai`) — kunci spek + `IZINKAN_STOK_MINUS*` (default `Tidak`) + `WAJIB_BUKA_KASIR*` (default `Tidak`).
+**Pengaturan** (mutable, `Kunci | Nilai`) — kunci spek + `IZINKAN_STOK_MINUS*` (default `Tidak`) + `WAJIB_BUKA_KASIR*` (default `Tidak`) + kunci keuangan `SALDO_AWAL_TUNAI*` & `SALDO_AWAL_BANK*` (Rupiah ≥ 0, default 0) + `TANGGAL_MULAI_KEUANGAN*` (`YYYY-MM-DD`, kosong = semua data dihitung).
+- `MODE_USAHA`: `Retail` = **Toko barang**, `F&B` = Kafe, `Campuran`. Retail hanya membatasi pembuatan item **baru** (tipe Barang saja); data lama tidak disentuh.
+- Saldo awal = uang yang sudah ada di dompet pada `TANGGAL_MULAI_KEUANGAN`; transaksi & kas sebelum tanggal itu tidak dihitung di laporan keuangan.
 
-**Kas*** (append-only) — `ID, Tanggal, Jenis, Kategori, Jumlah, Keterangan, User, Shift`
-- `ID` `KAS-YYMMDD-NNNN`. `Jenis` Masuk/Keluar. `Jumlah` selalu positif. `Shift` kosong = kas toko (dicatat Admin tanpa shift).
-- Kategori Keluar: Operasional, Belanja stok, Gaji, Setoran ke pemilik, Lainnya. Masuk: Tambahan modal, Pendapatan lain, Lainnya.
-- Biaya usaha (mengurangi laba bersih) = Keluar kategori Operasional/Gaji/Lainnya. Belanja stok (sudah di HPP) & setoran tidak.
+**Kas*** (append-only, kecuali `Status`/`Keterangan` saat batal) — `ID, Tanggal, Jenis, Kategori, Jumlah, Keterangan, User, Shift, Dompet, Status, Ref`
+- `ID` `KAS-YYMMDD-NNNN`. `Jenis` Masuk/Keluar. `Jumlah` selalu positif. `Shift` kosong = kas toko (dicatat Admin tanpa shift, atau kas Bank/bertanggal mundur).
+- `Dompet`, `Status`, `Ref` opsional (`SKEMA_OPSIONAL`, migrasi otomatis saat pertama ditulis): `Dompet` `Tunai`/`Bank` (kosong = Tunai); `Status` kosong = aktif, `Batal` = dibatalkan (baris tidak dihapus, alasan ditambahkan ke Keterangan); `Ref` = ID baris pasangan pada pindah uang (kedua baris berbagi `Ref` = ID baris Keluar).
+- `Tanggal` boleh mundur (hanya Admin, maks 400 hari) → urutan baris tidak lagi kronologis; Kas dibaca penuh, bukan `telusuriMundur_`.
+- Kategori dikelompokkan (`DAFTAR_KATEGORI_KAS`, Logika.js); pengguna memilih kategori, pembukuan memakai `kelompok`:
+
+| Kategori | Jenis | Kelompok | Efek |
+|---|---|---|---|
+| Belanja stok & bahan | Keluar | STOK | kurangi kas, bukan laba (sudah di HPP) |
+| Sewa tempat, Listrik air & internet, Gaji & fee karyawan, Makan karyawan, Operasional, Biaya admin bank & MDR, Lainnya | Keluar | BEBAN | kurangi laba & kas |
+| Perlengkapan & peralatan | Keluar | ASET | kegiatan investasi (bukan laba) |
+| Ambil uang pemilik | Keluar | PRIVE | pendanaan (bukan laba) |
+| Tambahan modal | Masuk | MODAL | pendanaan |
+| Pendapatan lain, Lainnya | Masuk | PENDAPATAN | tambah laba & kas |
+| Pindah uang (kategori sistem, hanya lewat `pindahUang`) | Masuk+Keluar | PINDAH | geser saldo antar dompet |
+
+- Nama lama tetap terbaca & diterima (`KATEGORI_KAS_LAMA`): `Belanja stok` → STOK, `Gaji` → BEBAN, `Setoran ke pemilik` → PRIVE. Nama tak dikenal: Keluar = BEBAN, Masuk = PENDAPATAN. `Operasional` dan `Lainnya` tidak berubah.
+- Biaya usaha (`ringkas.biaya`, mengurangi laba bersih) = Keluar kelompok BEBAN. Entri Batal & PINDAH tidak pernah dihitung di ringkasan.
+- Rekap laci shift hanya menghitung kas dompet Tunai, bukan Batal, dan `Shift` = ID shift itu (kas & pindah dompet Bank tidak ikut).
+
+**Cocokkan*** (mutable, upsert per `Tanggal`+`Metode`) — `Tanggal, Metode, Penjualan, Diterima, Potongan, User, Dicatat`
+- Uang QRIS/Transfer yang benar-benar masuk per hari × metode. `Tanggal` teks `YYYY-MM-DD` (disimpan lewat `amanSel_`), `Metode` QRIS/Transfer, `Penjualan` = total nota non-Batal saat dicocokkan, `Potongan` = Penjualan − Diterima (MDR/biaya admin). Sheet dibuat Setup Awal (toko lama: tanpa sheet = belum ada yang dicocokkan).
+- Bila penjualan hari itu berubah sesudah dicocokkan (mis. void), status jadi `berubah` dan potongan dihitung ulang dari penjualan terbaru.
 
 **Bill*** (mutable selama Terbuka) — `ID, Nama, Items, Catatan, Status, Dibuat, Diperbarui, Kasir, No Nota`
 - `ID` `BILL-YYMMDD-NNNN`. `Items` = JSON `[{idItem, qty}]` (disimpan sebagai teks). `Status` Terbuka/Dibayar/Batal.
@@ -72,9 +93,23 @@ Penjualan Non Tunai, Kas Masuk, Kas Keluar, Kas Seharusnya, Kas Fisik, Selisih, 
 
 `*` = tambahan terhadap spek, **disetujui** (lihat `PLAN.md` §1).
 
+## 3b. ScriptProperties (bukan sheet)
+| Kunci | Isi |
+|---|---|
+| `SESI_<token>` | `{u, r, exp}` sesi login (12 jam tanpa aktivitas) |
+| `VER_<nama>` | nomor versi cache (`item`, `resep`, `atur`, `user`); naik = cache lama tak terpakai |
+| `NOTA_URUT`, `KAS_URUT`, `BILL_URUT`, `SHIFT_URUT` | penghitung nomor per hari (dalam kunci) |
+| `BACKUP_AKTIF` | `Ya`/`Tidak` |
+| `BACKUP_SIMPAN` | jumlah backup disimpan (3–60, bawaan 14) |
+| `BACKUP_FOLDER_ID` | ID folder Drive backup (milik pemilik; dibuat otomatis) |
+| `BACKUP_TRIGGER_UID` | ID trigger harian yang sah (dicocokkan dengan `e.triggerUid`) |
+| `BACKUP_TERAKHIR` | waktu backup berhasil terakhir (teks) |
+| `BACKUP_GALAT_TERAKHIR` | waktu + pesan galat backup terakhir (maks 300 karakter), dihapus saat backup berhasil |
+
 ## 4. Relasi
 ```
 Item 1 ─── n Resep (sebagai menu)      Transaksi 1 ─── n Detail (No Nota)     Shift 1 ─── n Kas (Shift = ID)
+Kas pindah uang: 2 baris ber-Ref sama     Cocokkan (Tanggal+Metode) ←→ Transaksi non-Tunai per hari
 Item 1 ─── n Resep (sebagai bahan)     Item 1 ─── n Detail / Stok_Log / Harga_Log (ID Item)
 Pengguna.Username ─── Transaksi.Kasir, Stok_Log.Kasir/User, Harga_Log.User
 ```
@@ -90,10 +125,11 @@ Sheets tidak punya foreign key: integritas dijaga di server (validasi ID & tipe 
 ## 6. Migrasi
 - Setup Awal **idempotent**: membuat sheet yang belum ada, menambah header yang hilang **di ujung kanan**, menambah kunci Pengaturan yang belum ada, menulis `VERSI`.
 - Karena pemetaan berbasis nama header, menambah kolom tidak merusak data lama. **Jangan** mengganti nama/menghapus kolom tanpa langkah migrasi tertulis.
-- Update ke banyak toko: `clasp push` lalu jalankan Setup Awal di tiap toko.
+- Update ke banyak toko: `clasp push` lalu jalankan Setup Awal di tiap toko. Sejak v1.10 pemilik juga menjalankan POS › Izinkan & tes backup **sebelum** memperbarui deployment (lihat `SECURITY.md` §9).
+- Kolom opsional (`Resep.Porsi`, `Item.Golongan`, `Kas.Dompet/Status/Ref`) ditambahkan otomatis saat pertama ditulis walau Setup Awal belum dijalankan; sheet `Cocokkan` dibuat Setup Awal / saat pertama dicocokkan (`pastikanSheet_`).
 
 ## 7. Kapasitas & Keamanan Data
 - Batas Spreadsheet 10 juta sel. Perkiraan: 100 transaksi/hari × 3 item → Detail ±110 rb baris/tahun (±770 rb sel) — aman beberapa tahun.
 - `Stok_Log` tumbuh paling cepat; `listStokLog` membaca dari bawah dengan batas. Arsip per tahun direncanakan di Fase 4.
 - Edit manual kolom `Stok` di sheet melewati log → gunakan Opname di aplikasi.
-- Spreadsheet **tidak dibagikan** ke kasir (lihat `SECURITY.md`). Backup: File > Version history / salin berkala.
+- Spreadsheet **tidak dibagikan** ke kasir (lihat `SECURITY.md`). Backup: otomatis harian ke Google Drive pemilik (`Backup.js`, folder "Backup POS – <nama toko>") atau manual File > Version history / salin berkala.

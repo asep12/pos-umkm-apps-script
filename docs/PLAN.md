@@ -223,8 +223,23 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
   backup otomatis harian (Backup.js: `aturBackup`, `backupSekarang`, `infoBackup`, trigger `jalankanBackupTerjadwal`).
 - **Backup menambah scope `drive` + `script.scriptapp`**: pemilik WAJIB menjalankan POS › Izinkan & tes backup di
   Spreadsheet sebelum deployment baru, kalau tidak Web App gagal. `e.triggerUid` perlu diuji di Google.
-- TODO dokumen: rinci API baru di API.md & SECURITY.md (scope drive), ARCHITECTURE (Backup.js, cetak-belanja).
+- ~~TODO dokumen~~ selesai di v1.11.0: API baru di `API.md`, scope `drive` di `SECURITY.md` §9, Backup.js & cetak-belanja di `ARCHITECTURE.md`.
 - Tes e2e: 67 skenario.
+
+## 5m. Jenis usaha & laporan keuangan (v1.11.0)
+- **Jenis usaha**: kartu Toko barang / Kafe / Campuran (`fiturMode_`, `toko.fitur`); Retail menolak item baru Menu/Bahan
+  (simpan item & impor), data lama utuh; Contoh Data per jenis (`katalogContoh_(mode)`).
+- **Keuangan** (Admin): `Keuangan.js` (`laporanKeuangan`, `pindahUang`, `batalKas`, `daftarCocokkan`, `simpanCocokkan`), kategori kas
+  berkelompok, dompet Tunai/Bank, kolom Kas `Dompet`/`Status`/`Ref`, sheet `Cocokkan`, saldo awal & tanggal mulai pembukuan.
+  Aturan: pajak bukan pendapatan, belanja stok tidak mengurangi laba (di HPP), potongan MDR dari Cocokkan, pindah uang tidak masuk
+  total arus kas, kas & pindah dompet Bank tidak ikut laci shift.
+- **UI**: layar Keuangan (tab Laporan / Catat / Cocokkan / Saldo awal, cetak), butir cocokkan di Beranda "Perlu tindakan".
+- **Dokumentasi**: API.md, DATABASE.md, ARCHITECTURE.md (alur laporan keuangan), SECURITY.md (scope `drive`), spek.md §14, README (checklist & izin backup).
+
+### Kriteria selesai
+- `node dev/uji-e2e.js`: **78 skenario** lulus ([F10]–[F16]: porsi tersedia, laba per item, daftar belanja, backup, jenis usaha, kas berkelompok & dompet,
+  pindah/batal kas, cocokkan, laporan keuangan konsisten dengan sheet & `laporanRingkas`, Beranda cocokkan).
+- Belum teruji di Google (perlu uji manual, lihat README): `e.triggerUid` trigger backup, persetujuan scope `drive`, tampilan layar Keuangan di HP.
 
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

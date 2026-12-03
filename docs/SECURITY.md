@@ -11,6 +11,8 @@
 - `setupAwal`, `contohData`: publik karena dipanggil menu, tetapi diawali `pastikanDariSpreadsheet_()`
   (memanggil `SpreadsheetApp.getUi()`; gagal di konteks Web App → tolak).
 - `jalankanTes`: hanya fungsi murni, tidak menulis sheet.
+- `izinkanDanTesBackup`: menu Spreadsheet, diawali `pastikanDariSpreadsheet_()`.
+- `jalankanBackupTerjadwal(e)`: handler trigger yang namanya publik (perlu agar bisa dipasang sebagai trigger) sehingga terlihat oleh `google.script.run`. Dijaga: keluar tanpa efek kecuali `e.triggerUid` sama dengan `BACKUP_TRIGGER_UID` dan `BACKUP_AKTIF = Ya`. Pemanggil luar tidak punya `triggerUid` → tidak melakukan apa-apa.
 
 ## 3. Autentikasi
 - Username + PIN: Kasir 4–6 digit, **Admin wajib 6 digit** (`panjangPinMinimal_`); Admin dengan PIN lebih pendek
@@ -43,9 +45,12 @@
 | Simpan/ubah/bayar/batalkan bill terbuka | ✔ | ✔ |
 | Ubah harga massal | ✘ | ✔ |
 | Catat kas toko tanpa shift, tutup shift kasir lain, riwayat shift & arus kas | ✘ | ✔ |
-| Stok masuk, riwayat & stok menipis | ✘ | ✔ |
+| Stok masuk, riwayat & stok menipis, daftar belanja | ✘ | ✔ |
 | Tambah/ubah item, harga, resep, opname | ✘ | ✔ |
 | Void, laporan, pengaturan, pengguna | ✘ | ✔ |
+| Laporan keuangan, pindah uang, batal kas, cocokkan uang masuk, saldo awal | ✘ | ✔ |
+| Backup otomatis (info, atur, backup sekarang) | ✘ | ✔ |
+| Catat kas bertanggal mundur / dompet Bank | ✘ (selalu tunai & sekarang) | ✔ |
 
 ## 6. Validasi Input
 - Semua validasi diulang di server (frontend hanya kenyamanan). Tolak field tak dikenal, tipe salah, angka non-finite/negatif.
@@ -64,11 +69,17 @@
 ## 8. Log & Error
 - Jangan pernah menulis PIN, hash, salt, atau token ke `Logger`/`console`.
 - Error tak terduga: klien hanya menerima `kode: 'SERVER'` + pesan umum; detail (tanpa data sensitif) ke `console.error`.
-- Jejak audit bisnis ada di `Stok_Log`, `Harga_Log`, status `Transaksi` — append-only.
+- Jejak audit bisnis ada di `Stok_Log`, `Harga_Log`, status `Transaksi`, `Kas` (pembatalan = `Status Batal` + alasan, tidak dihapus) — append-only.
+- `BACKUP_GALAT_TERAKHIR` hanya memuat pesan galat (≤ 300 karakter), tidak pernah data pengguna.
 
 ## 9. Rahasia & Scope
 - Proyek ini tidak memerlukan API key. Bila nanti perlu (payment API), simpan di `PropertiesService`, **bukan** di kode atau sheet.
-- `oauthScopes` eksplisit & minimal di manifest (`spreadsheets.currentonly`, `script.container.ui`; `drive.file` baru di Fase 3 untuk ekspor PDF).
+- `oauthScopes` eksplisit di manifest: `spreadsheets.currentonly`, `script.container.ui`, `drive`, `script.scriptapp` (dua terakhir sejak v1.10.0 untuk backup harian). Ekspor PDF dibuat dari browser sehingga tidak butuh Drive.
+- **Kenapa scope `drive` (bukan `drive.file`)**: backup memakai `DriveApp` (`getFileById(...).makeCopy`, `createFolder`, `getFolderById`, `setTrashed`). `DriveApp` tidak mendukung `drive.file` — hanya `drive` penuh yang mengizinkan salinan Spreadsheet toko sendiri. `script.scriptapp` dibutuhkan untuk membuat/menghapus trigger harian.
+- **Risiko**: scope `drive` memberi kode akses baca-tulis ke seluruh Drive pemilik. Web App berjalan sebagai pemilik, jadi bug otorisasi di server berarti penyerang bertindak atas Drive pemilik, bukan hanya Spreadsheet. Mitigasi: kode Drive hanya ada di `Backup.js`, hanya dipanggil dari fungsi Admin (`infoBackup`, `aturBackup`, `backupSekarang`), handler trigger yang dijaga `triggerUid`, dan menu Spreadsheet; semua operasi Drive terbatas pada file Spreadsheet toko ini, folder backup yang dibuat sendiri (ID di `BACKUP_FOLDER_ID`), dan file ber-awalan `Backup POS ` di folder itu (hanya yang ini yang dibuang ke sampah saat rotasi). Tidak ada ID/jalur Drive dari klien.
+- **Data backup privat**: file backup dibuat di Drive pemilik (tidak dibagikan, tidak pernah diberi tautan publik) dan berisi seluruh data toko termasuk hash PIN. Pemilik tidak boleh membagikan folder tersebut; kasir hanya diberi URL Web App. Nama folder/file memuat nama toko (dibersihkan dari karakter terlarang); `BACKUP_*` di ScriptProperties tidak berisi rahasia.
+- **Langkah pemilik saat memperbarui ke versi dengan backup (v1.10.0+)**: buka Spreadsheet toko → menu **POS › Izinkan & tes backup** → setujui izin Google sekali → pastikan dialog "Backup berhasil" muncul → **baru** perbarui deployment Web App (Deploy › Manage deployments › New version). Bila urutan dibalik, deployment dengan scope baru belum disetujui dan Web App bisa gagal dimuat. Setelah itu aktifkan backup harian di Admin › Backup otomatis.
+- Kode galat `IZIN`: izin Drive/trigger belum diberikan; pesan menuntun pemilik menjalankan menu di atas.
 
 ## 10. Aturan untuk AI Agent
 - Jangan menghapus pengecekan token/role agar fitur "jalan".

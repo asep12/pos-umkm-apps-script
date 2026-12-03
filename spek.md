@@ -76,7 +76,8 @@ Semua sheet dibuat otomatis oleh Setup Awal. Baris 1 adalah header (tebal, dibek
 |---|---|
 | ID Menu | Mengacu ke `Item.ID` bertipe `Menu` |
 | ID Bahan | Mengacu ke `Item.ID` bertipe `Bahan` atau `Barang` |
-| Qty | Jumlah bahan per 1 porsi menu (dalam satuan bahan) |
+| Qty | ~~Jumlah bahan per 1 porsi menu~~ **berubah (v1.8.0):** jumlah bahan untuk satu kali masak yang menghasilkan `Porsi` porsi (satuan bahan) |
+| Porsi | **Tambahan** (opsional): porsi yang dihasilkan satu kali masak (kosong = 1); qty per porsi = Qty / Porsi |
 
 ### 4.3 `Transaksi`
 No Nota, Tanggal (datetime), Kasir, Subtotal, Diskon, Total, Metode (`Tunai`/`QRIS`/`Transfer`), Status (`Lunas`/`Menunggu`/`Batal`), Referensi, Bayar, Kembalian, Catatan.
@@ -136,7 +137,7 @@ Format dua kolom `Kunci | Nilai`. Kunci minimal:
 7. **Pengaturan (Admin):** edit Pengaturan, kelola Pengguna, tombol Void nota, cek versi.
 8. **Struk:** tampilan cetak dari browser (`window.print()`) dengan CSS `@media print` sesuai `LEBAR_STRUK`. Isi: nama usaha, alamat, no nota, tanggal, kasir, item, subtotal, diskon, total, metode, bayar, kembalian, footer.
 
-**Mode usaha:** `MODE_USAHA` menyembunyikan fitur yang tidak relevan. `Retail` menyembunyikan Resep dan tipe Bahan/Menu; `F&B` menampilkan semua; `Campuran` menampilkan semua.
+**Mode usaha:** `MODE_USAHA` menyembunyikan fitur yang tidak relevan. `Retail` menyembunyikan Resep dan tipe Bahan/Menu; `F&B` menampilkan semua; `Campuran` menampilkan semua. *(Diperjelas di §14: Retail = "Toko barang" dan hanya membatasi item BARU.)*
 
 ## 7. Kontrak Fungsi Backend
 
@@ -213,3 +214,32 @@ Barcode scanner kamera, printer thermal Bluetooth (RawBT), varian/topping F&B, s
 2. Sebelum menulis kode, tampilkan rencana file dan fungsi yang akan dibuat; tunggu persetujuan bila ada keputusan yang belum dijelaskan di dokumen ini.
 3. Setelah selesai, buat/perbarui `README.md` berisi: cara pasang di toko baru (copy Spreadsheet, Setup Awal, deploy Web App), cara update versi ke banyak salinan (`clasp`), dan daftar pengujian manual sesuai kriteria fase.
 4. Karena Apps Script tidak bisa dijalankan lokal, sertakan checklist uji manual yang jelas, dan tulis fungsi murni (hitung total, hitung potong stok) terpisah agar mudah diuji dengan pemanggilan fungsi tes di editor.
+
+## 14. Tambahan v1.8–v1.11 (jenis usaha, keuangan, backup)
+
+Bagian ini menambah spek asli; rincian teknis ada di `docs/`. Yang menggantikan aturan lama sudah ditandai di tempatnya.
+
+### 14.1 Fitur pendukung
+- **Golongan** (v1.9): Item punya kolom `Golongan` (Makanan/Minuman; Bahan juga Keduanya) untuk menyaring bahan saat menyusun resep menu.
+- **Porsi tersedia** (v1.10): menu ber-resep dan dilacak menampilkan jumlah porsi utuh yang masih bisa dibuat dari stok bahan terlacak paling sedikit; tanpa resep/bahan terlacak = tidak ditampilkan.
+- **Laba per item** (v1.10): laporan memuat omzet, HPP, laba, margin per item (sebelum diskon nota) dan ikut diekspor.
+- **Daftar belanja** (v1.10, Admin): dari item menipis; qty = 2 × stok minimum − stok (stok minimum 0 dilewati), perkiraan biaya = qty × harga beli; salin/WhatsApp/cetak.
+- **Foto item** (v1.7): diunggah, dikecilkan di browser, disimpan di sheet `Foto_Item` (bukan Drive).
+- **Backup harian** (v1.10): salinan Spreadsheet ke Drive pemilik tiap pukul 23, simpan 3–60 (bawaan 14), butuh izin Drive satu kali (lihat `docs/SECURITY.md`).
+
+### 14.2 Jenis usaha
+- Pilihan di Admin: **Toko barang** (`Retail`), **Kafe** (`F&B`), **Campuran**. Mode tak dikenal dianggap Campuran.
+- Toko barang: item **baru** hanya bertipe Barang (simpan item & impor menolak Menu/Bahan baru), tanpa Resep dan Bill meja. Item lama bertipe Menu/Bahan **tidak dihapus** dan tetap bisa dijual/disimpan; mengganti jenis usaha tidak mengubah data.
+- Contoh Data mengikuti jenis usaha: Toko barang = barang (termasuk pakaian & aksesori); Kafe = bahan + menu + resep (+ barang yang dipakai resep); Campuran = semuanya.
+
+### 14.3 Laporan keuangan (Admin)
+- **Dompet:** `Tunai` (laci & brankas) dan `Bank` (rekening & QRIS). Penjualan Tunai masuk dompet Tunai; QRIS/Transfer masuk dompet Bank. Kas dicatat per dompet; kasir selalu tunai.
+- **Saldo awal** (`SALDO_AWAL_TUNAI`, `SALDO_AWAL_BANK`) berlaku pada `TANGGAL_MULAI_KEUANGAN`; data sebelum tanggal itu tidak dihitung.
+- **Pajak bukan pendapatan:** penjualan bersih = subtotal − diskon (tanpa pajak). Pajak yang dipungut ditampilkan terpisah; uang masuk (kas) tetap memuatnya.
+- **Belanja stok tidak mengurangi laba:** biayanya sudah masuk HPP saat barang terjual; tetap mengurangi kas.
+- **Potongan MDR/biaya admin:** dihitung dari menu Cocokkan uang masuk (penjualan QRIS/Transfer per hari × metode − uang yang benar-benar diterima). Potongan menjadi beban dan mengurangi dompet Bank. Selama belum dicocokkan, potongan dianggap Rp 0 dan Beranda memberi pengingat.
+- **Pindah uang** antar dompet hanya menggeser saldo: dua entri kas (kategori sistem "Pindah uang"), tidak memengaruhi laba dan tidak masuk total arus kas.
+- **Kategori kas berkelompok:** BEBAN (kurangi laba), STOK, ASET (investasi), PRIVE & MODAL (pendanaan), PENDAPATAN (pendapatan lain), PINDAH. Pengguna memilih kategori sehari-hari, bukan debit/kredit. Daftar & nama lama: `docs/DATABASE.md`. *Menggantikan* kategori kas awal (Operasional, Belanja stok, Gaji, Setoran ke pemilik, Lainnya / Tambahan modal, Pendapatan lain, Lainnya); nama lama tetap terbaca.
+- **Batal kas** menandai entri `Batal` (tidak dihapus); pasangan pindah uang ikut batal. Entri Batal & pindah uang tidak dihitung di ringkasan kas.
+- **Rekap laci shift** hanya menghitung kas dompet Tunai bertanggal sekarang; kas & pindah dompet Bank tidak ikut.
+- Arus kas dipecah Operasional / Investasi / Pendanaan; laporan mendukung harian, bulanan, tahunan, rentang (maks 366 hari) dan bisa dicetak.

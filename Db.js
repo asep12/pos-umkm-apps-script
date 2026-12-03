@@ -3,7 +3,7 @@
  * Kolom dipetakan berdasarkan nama header, bukan nomor kolom.
  */
 
-const VERSI = '1.10.0';
+const VERSI = '1.11.0';
 
 const SHEET = Object.freeze({
   ITEM: 'Item',

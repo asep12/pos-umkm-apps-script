@@ -4,7 +4,7 @@ Aplikasi kasir (Point of Sales) untuk UMKM retail/sembako, F&B, atau campuran.
 Database Google Sheets, backend Apps Script, tampilan Web App yang nyaman di HP/tablet.
 **Satu Spreadsheet = satu toko.**
 
-Versi: **1.9.0 (bahan makanan/minuman, resep langsung saat buat menu, pilihan harga dari HPP, upload foto barang, Beranda "Perlu tindakan", impor item, nilai persediaan, label barcode, tampilan HP & aksesibilitas dipoles)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
+Versi: **1.11.0 (jenis usaha toko barang/F&B, laporan keuangan lengkap, cocokkan uang masuk, backup harian, porsi tersedia di kasir, laba per item, daftar belanja, bahan makanan/minuman, resep langsung saat buat menu, upload foto barang, Beranda "Perlu tindakan", impor item, label barcode)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
 
 <p>
   <img src="docs/gambar/kasir-desktop.png" alt="Layar kasir di laptop: kartu produk dan keranjang" width="640">
@@ -76,6 +76,11 @@ clasp push
 Lalu di Apps Script: **Deploy › Manage deployments** → edit deployment Web App → *Version*: **New version** → **Deploy**.
 URL tidak berubah. Setelah itu jalankan **POS › Setup Awal** sekali lagi. Tujuannya menambah kolom/pengaturan baru; data lama aman.
 
+> **Penting sejak v1.10.0 (backup harian):** manifest menambah izin Google Drive (`drive`) dan `script.scriptapp`.
+> Di Spreadsheet toko, jalankan **POS › Izinkan & tes backup** dan setujui izinnya **sebelum** memperbarui deployment Web App.
+> Bila urutan dibalik, Web App bisa gagal dimuat sampai izin disetujui. Alasan & risiko: [docs/SECURITY.md](docs/SECURITY.md) §9.
+> Setelah itu aktifkan backup di **Admin › Backup otomatis** (file tersimpan di Drive pemilik, jangan dibagikan).
+
 **Banyak toko sekaligus:**
 1. Salin `toko.local.json.example` menjadi `toko.local.json`, lalu isi `nama`, `scriptId`, dan `deploymentId` tiap toko.
    `deploymentId` bisa dilihat di **Deploy › Manage deployments**. File ini tidak di-push dan jangan di-commit.
@@ -92,7 +97,7 @@ Butuh Node.js 18+. Emulator di `dev/` meniru Sheets/Cache/Lock/Properties. Emula
 ```bash
 node dev/uji-e2e.js
 ```
-Menjalankan 52 skenario ujung-ke-ujung backend, termasuk seluruh kriteria Fase 1–4.
+Menjalankan 78 skenario ujung-ke-ujung backend, termasuk seluruh kriteria Fase 1–4 dan fitur v1.10–v1.11.
 
 ```bash
 node dev/server.js
@@ -110,7 +115,9 @@ Ubah dari aplikasi: menu **Admin › Pengaturan toko** (langsung berlaku). Bisa 
 |---|---|---|
 | NAMA_USAHA | Warung Bu Sri | Tampil di aplikasi & struk |
 | ALAMAT / TELEPON | Jl. Melati 5 / 0812… | Struk |
-| MODE_USAHA | Retail / F&B / Campuran | Retail menyembunyikan tipe Bahan/Menu & resep |
+| MODE_USAHA | Retail / F&B / Campuran | Di aplikasi: Toko barang / Kafe / Campuran. Retail: item baru hanya Barang, tanpa resep & bill |
+| SALDO_AWAL_TUNAI / SALDO_AWAL_BANK | 0 | Saldo awal dompet untuk laporan keuangan (Keuangan › Saldo awal) |
+| TANGGAL_MULAI_KEUANGAN | 2026-01-01 | Data sebelum tanggal ini tidak dihitung di laporan keuangan; kosong = semua |
 | PAJAK_PERSEN | 0 atau 10 | Pajak dari (subtotal − diskon) |
 | FOOTER_STRUK | Terima kasih | Baris terakhir struk |
 | LEBAR_STRUK | 58 atau 80 | Lebar kertas printer (mm) |
@@ -188,6 +195,21 @@ Printer thermal Bluetooth (RawBT) direncanakan di Fase 4.
 - [ ] Admin › Kas → riwayat shift & arus kas; buka shift kasir lain yang masih terbuka → **Tutup shift ini**.
 - [ ] Laporan → KPI **Laba bersih** & **Biaya usaha**, kartu **Arus kas**.
 
+### Checklist uji manual v1.10 – v1.11
+
+> Sebelum memperbarui deployment: **POS › Izinkan & tes backup** (setujui izin) lalu **POS › Setup Awal** (sheet `Cocokkan`, kolom Kas baru).
+
+- [ ] **Porsi tersedia:** Kasir → kartu menu ber-resep menampilkan sisa porsi; jual 1 → angka turun; bahan habis → porsi 0.
+- [ ] **Laba per item:** Laporan → tabel laba per item (omzet, HPP, laba, margin); **Ekspor ke Sheet** memuat bagian "LABA PER ITEM"; cetak laporan memuat tabelnya.
+- [ ] **Daftar belanja:** Stok › Menipis → **Buat daftar belanja** → qty saran & perkiraan biaya → **Salin** / **WhatsApp** / **Cetak** (Admin saja).
+- [ ] **Backup:** Admin › Backup otomatis → **Backup sekarang** → file "Backup POS …" muncul di folder Drive; aktifkan **Backup harian** (trigger pukul 23); ubah jumlah disimpan; uji cadangan lama dibuang. Esok harinya cek `terakhir` terisi (**perlu uji di Google**: `e.triggerUid`).
+- [ ] **Jenis usaha:** Admin → kartu **Toko barang / Kafe / Campuran** → Toko barang: tipe Menu/Bahan baru ditolak & Resep/Bill hilang; data lama tetap ada. **Contoh Data** mengikuti jenis usaha.
+- [ ] **Keuangan › Saldo awal:** isi saldo tunai/bank & tanggal mulai → simpan.
+- [ ] **Keuangan › Catat:** catat pengeluaran (mis. Sewa tempat, dompet Bank, tanggal kemarin) → muncul di laporan; **Pindah uang** Tunai → Bank → total kas tidak berubah; **Batal** entri → pasangan pindah uang ikut batal.
+- [ ] **Keuangan › Cocokkan uang masuk:** jual QRIS → isi uang yang benar-benar masuk (lebih kecil dari penjualan = potongan MDR) → tab Laporan: potongan muncul sebagai beban; Beranda › Perlu tindakan hilang butir cocokkan.
+- [ ] **Keuangan › Laporan:** harian/bulanan/tahunan/rentang → laba rugi, arus kas, saldo dompet; pajak tidak dihitung sebagai pendapatan; belanja stok tidak mengurangi laba; **Cetak** rapi.
+- [ ] Kas Bank & pindah dompet tidak ikut hitungan laci saat tutup kasir.
+
 ### Checklist uji manual Fase 4
 
 > Setelah update, jalankan **POS › Setup Awal** sekali: sheet baru `Bill` dibuat otomatis.
@@ -236,8 +258,10 @@ Auth.js              login PIN, sesi, ganti PIN
 Pengaturan.js        pengaturan toko, kelola pengguna
 Laporan.js           dashboard, laporan, terlaris, ekspor sheet
 Kas.js               shift kasir, kas masuk/keluar, riwayat shift & arus kas
+Keuangan.js          laporan keuangan, pindah uang, batal kas, cocokkan uang masuk
+Backup.js            backup harian Spreadsheet ke Drive pemilik
 Bill.js              bill terbuka / meja
-Contoh.js            katalog contoh (±55 item + resep)
+Contoh.js            katalog contoh per jenis usaha (±63 item + resep)
 Item.js, Resep.js    item, harga, resep, HPP
 Transaksi.js         transaksi, nomor nota, nota, daftar transaksi, void
 Stok.js              stok masuk, opname, riwayat stok, stok menipis
