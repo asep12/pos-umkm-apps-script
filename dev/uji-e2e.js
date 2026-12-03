@@ -1030,6 +1030,277 @@ uji('[F14] Contoh data Retail hanya Barang; F&B tanpa pakaian; barcode stabil', 
   sama(retail.item.find((c) => c[0] === 'Gula Pasir 1 kg')[9], 1, 'nomor katalog penuh dipertahankan');
 });
 
+// ======================= FASE 15: LAPORAN KEUANGAN =======================
+const hariIniUji = () => P.jalankan("hariIni_('Asia/Jakarta')");
+const geserUji = (ymd, n) => P.jalankan(`geserHari_('${ymd}', ${n})`);
+const kasBaris = (id) => barisData('Kas').find((r) => r[0] === id);
+const kasSel = (id, kol) => kasBaris(id)[kolom('Kas', kol)];
+const lapKeu = (dari, sampai) => ok(api('laporanKeuangan', token, { dari, sampai }));
+const hariDari = (tgl) => P.jalankan('Utilities').formatDate(tgl, 'Asia/Jakarta', 'yyyy-MM-dd');
+let idSewaMundur;
+let lapAwalF15;
+
+uji('[F15] Toko lama tanpa kolom Dompet/Status/Ref: baris lama terbaca Tunai/Aktif, kolom ditambah saat Admin mencatat', () => {
+  const sh = P.sheet('Kas');
+  sh.data = sh.data.map((r) => r.slice(0, 8)); // simulasi sheet versi lama (8 kolom)
+  pastikan(kolom('Kas', 'Dompet') === -1, 'kolom hilang');
+  const lama = ok(api('listKas', token, { dari: geserUji(hariIniUji(), -300) }));
+  pastikan(lama.baris.length > 0 && lama.baris.every((b) => b.dompet === 'Tunai' && b.status === 'Aktif'), 'baris lama = Tunai/Aktif');
+  // Nama kategori lama tetap diterima & terbaca dengan kelompok yang benar.
+  const gaji = ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Gaji', jumlah: 1000 }));
+  sama([gaji.kelompok, gaji.dompet], ['BEBAN', 'Tunai']);
+  pastikan(kolom('Kas', 'Dompet') !== -1 && kolom('Kas', 'Status') !== -1 && kolom('Kas', 'Ref') !== -1, 'kolom ditambahkan');
+  ok(api('batalKas', token, gaji.id, 'uji migrasi'));
+  const setoran = ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Setoran ke pemilik', jumlah: 1000 }));
+  sama(setoran.kelompok, 'PRIVE');
+  ok(api('batalKas', token, setoran.id, 'uji migrasi'));
+  const info = ok(api('infoShift', token));
+  sama(info.kategoriKas.filter((k) => k.kelompok === 'PINDAH').length, 0, 'PINDAH tidak ditawarkan');
+  pastikan(info.kategoriKas.some((k) => k.nama === 'Belanja stok & bahan' && k.kelompok === 'STOK'), 'daftar berkelompok');
+  pastikan(info.kategori.Keluar.includes('Sewa tempat') && info.kategori.Masuk.includes('Tambahan modal'), 'bentuk lama tetap ada');
+});
+
+uji('[F15] Admin catat kas bertanggal + dompet; validasi tanggal/dompet/kategori', () => {
+  const hari = hariIniUji();
+  const mundur = geserUji(hari, -3);
+  const k = ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Sewa tempat', jumlah: 100000, keterangan: 'sewa bulan ini', tanggal: mundur, dompet: 'Bank' }));
+  idSewaMundur = k.id;
+  sama([k.dompet, k.kelompok, k.shift, k.status, k.tanggal.slice(0, 10)], ['Bank', 'BEBAN', '', 'Aktif', mundur]);
+  sama(kasSel(k.id, 'Dompet'), 'Bank');
+  sama(hariDari(kasSel(k.id, 'Tanggal')), mundur, 'tanggal tersimpan');
+  galat(api('catatKas', token, { jenis: 'Keluar', kategori: 'Sewa tempat', jumlah: 1, tanggal: geserUji(hari, 1) }), 'VALIDASI');
+  galat(api('catatKas', token, { jenis: 'Keluar', kategori: 'Sewa tempat', jumlah: 1, tanggal: geserUji(hari, -401) }), 'VALIDASI');
+  galat(api('catatKas', token, { jenis: 'Keluar', kategori: 'Sewa tempat', jumlah: 1, tanggal: '2026-02-30' }), 'VALIDASI');
+  galat(api('catatKas', token, { jenis: 'Keluar', kategori: 'Sewa tempat', jumlah: 1, dompet: 'Kantong' }), 'VALIDASI');
+  galat(api('catatKas', token, { jenis: 'Keluar', kategori: 'Pindah uang', jumlah: 1 }), 'VALIDASI');
+  galat(api('catatKas', token, { jenis: 'Masuk', kategori: 'Sewa tempat', jumlah: 1 }), 'VALIDASI');
+  ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Sewa tempat', jumlah: 1, tanggal: geserUji(hari, -400) }));
+  const kosong = ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Operasional', jumlah: 500, keterangan: 'tanpa tanggal' }));
+  sama(kosong.tanggal.slice(0, 10), hari, 'tanpa tanggal = sekarang');
+  sama(kosong.dompet, 'Tunai');
+  ok(api('batalKas', token, kosong.id, 'uji'));
+});
+
+uji('[F15] Kasir: tetap tunai & sekarang; API keuangan Admin ditolak AKSES_DITOLAK', () => {
+  const hari = hariIniUji();
+  const s = ok(api('bukaShift', tokenSiti, { modalAwal: 10000 }));
+  const k = ok(api('catatKas', tokenSiti, { jenis: 'Keluar', kategori: 'Operasional', jumlah: 7000, keterangan: 'plastik', dompet: 'Bank', tanggal: geserUji(hari, -5) }));
+  sama([k.dompet, k.tanggal.slice(0, 10), k.shift], ['Tunai', hari, s.id], 'masukan Admin diabaikan untuk Kasir');
+  const k2 = ok(api('catatKas', tokenSiti, { jenis: 'Keluar', kategori: 'Operasional', jumlah: 3000, keterangan: 'salah catat' }));
+  sama(ok(api('infoShift', tokenSiti)).shift.kasKeluar, 10000);
+  // Entri Batal pada shift berjalan keluar dari rekap laci.
+  ok(api('batalKas', token, k2.id, 'salah catat'));
+  const berjalan = ok(api('infoShift', tokenSiti)).shift;
+  sama([berjalan.kasKeluar, berjalan.kasSeharusnya], [7000, 10000 - 7000]);
+  const ditutup = ok(api('tutupShift', tokenSiti, { kasFisik: 3000 }));
+  sama([ditutup.kasKeluar, ditutup.selisih], [7000, 0]);
+  // Snapshot shift tertutup tidak berubah walau entri dibatalkan sesudahnya.
+  ok(api('batalKas', token, k.id, 'dibatalkan setelah shift ditutup'));
+  const g = ok(api('getShift', token, s.id));
+  sama([g.kasKeluar, g.kasSeharusnya, g.selisih], [7000, 3000, 0]);
+  [['pindahUang', { dari: 'Tunai', ke: 'Bank', jumlah: 1 }], ['batalKas', 'KAS-1', 'x'], ['daftarCocokkan', {}],
+    ['simpanCocokkan', [{ tanggal: hari, metode: 'QRIS', diterima: 1 }]], ['laporanKeuangan', {}]].forEach(([f, ...a]) => {
+    galat(api(f, tokenSiti, ...a), 'AKSES_DITOLAK');
+  });
+});
+
+uji('[F15] Pindah uang: dua baris berpasangan (Ref), tidak mengubah total kas, hanya menggeser dompet', () => {
+  const hari = hariIniUji();
+  const sebelum = lapKeu(hari, hari);
+  const p = ok(api('pindahUang', token, { dari: 'Tunai', ke: 'Bank', jumlah: 30000 }));
+  sama(p.baris.map((b) => [b.jenis, b.dompet, b.kategori, b.kelompok]), [['Keluar', 'Tunai', 'Pindah uang', 'PINDAH'], ['Masuk', 'Bank', 'Pindah uang', 'PINDAH']]);
+  sama(kasSel(p.baris[0].id, 'Ref'), kasSel(p.baris[1].id, 'Ref'), 'Ref sama');
+  sama(kasSel(p.baris[0].id, 'Shift'), '', 'tidak ikut shift');
+  const sesudah = lapKeu(hari, hari);
+  sama(sesudah.arusKas.kasAkhir, sebelum.arusKas.kasAkhir, 'total kas tetap');
+  sama(sesudah.ringkasan.labaBersih, sebelum.ringkasan.labaBersih, 'laba tetap');
+  sama([sesudah.dompet[0].akhir - sebelum.dompet[0].akhir, sesudah.dompet[1].akhir - sebelum.dompet[1].akhir], [-30000, 30000]);
+  sama([sesudah.ringkasan.kasMasuk, sesudah.ringkasan.kasKeluar], [sebelum.ringkasan.kasMasuk, sebelum.ringkasan.kasKeluar], 'bukan arus kas');
+  sama(ok(api('listKas', token, {})).ringkas.keluar, sebelum.ringkasan.kasKeluar, 'ringkasan listKas pun tidak menghitung pindah');
+  galat(api('pindahUang', token, { dari: 'Tunai', ke: 'Tunai', jumlah: 1 }), 'VALIDASI');
+  galat(api('pindahUang', token, { dari: 'Bank', ke: 'Kantong', jumlah: 1 }), 'VALIDASI');
+  galat(api('pindahUang', token, { dari: 'Bank', ke: 'Tunai', jumlah: 0 }), 'VALIDASI');
+  galat(api('pindahUang', token, { dari: 'Bank', ke: 'Tunai', jumlah: 5, tanggal: geserUji(hari, 2) }), 'VALIDASI');
+  // Batal salah satu baris membatalkan pasangannya; dompet kembali.
+  const b = ok(api('batalKas', token, p.baris[1].id, 'salah dompet'));
+  sama(b.ids.sort(), [p.baris[0].id, p.baris[1].id].sort());
+  sama(kasSel(p.baris[0].id, 'Status'), 'Batal');
+  const akhir = lapKeu(hari, hari);
+  sama(akhir.dompet.map((d) => d.akhir), sebelum.dompet.map((d) => d.akhir), 'dompet kembali');
+  const dt = ok(api('pindahUang', token, { dari: 'Bank', ke: 'Tunai', jumlah: 1000, tanggal: geserUji(hari, -1), keterangan: 'koreksi' }));
+  sama(dt.baris[0].tanggal.slice(0, 10), geserUji(hari, -1));
+  ok(api('batalKas', token, dt.ref, 'uji'));
+});
+
+uji('[F15] batalKas: tidak dihapus, alasan di Keterangan, hilang dari laporan, validasi', () => {
+  const hari = hariIniUji();
+  const jumlahBaris = barisData('Kas').length;
+  const sebelum = lapKeu(hari, hari);
+  const k = ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Listrik, air & internet', jumlah: 40000 }));
+  const dengan = lapKeu(hari, hari);
+  sama(dengan.labaRugi.totalBeban - sebelum.labaRugi.totalBeban, 40000);
+  galat(api('batalKas', token, k.id, ''), 'VALIDASI');
+  galat(api('batalKas', token, 'KAS-TIDAKADA', 'x'), 'TIDAK_ADA');
+  ok(api('batalKas', token, k.id, 'salah ketik'));
+  sama(barisData('Kas').length, jumlahBaris + 1, 'baris tetap ada');
+  sama(kasSel(k.id, 'Status'), 'Batal');
+  pastikan(String(kasSel(k.id, 'Keterangan')).includes('salah ketik'), 'alasan tercatat');
+  galat(api('batalKas', token, k.id, 'lagi'), 'VALIDASI');
+  const sesudah = lapKeu(hari, hari);
+  sama(sesudah.labaRugi.totalBeban, sebelum.labaRugi.totalBeban, 'Batal tidak dihitung');
+  sama(sesudah.arusKas.kasAkhir, sebelum.arusKas.kasAkhir);
+  const baris = sesudah.pengeluaran.find((x) => x.id === k.id);
+  sama([baris.status, baris.kelompok, baris.dompet], ['Batal', 'BEBAN', 'Tunai']);
+  pastikan(!ok(api('listKas', token, {})).baris.some((x) => x.id === k.id), 'disembunyikan dari listKas');
+  pastikan(ok(api('listKas', token, { sertakanBatal: true })).baris.some((x) => x.id === k.id && x.status === 'Batal'), 'bisa ditampilkan');
+});
+
+uji('[F15] Saldo awal & tanggal mulai: validasi, tersimpan, dan tidak tertimpa tampilan lama', () => {
+  const hari = hariIniUji();
+  const atur = ok(api('getPengaturan', token));
+  sama([atur.saldoAwalTunai, atur.saldoAwalBank, atur.tanggalMulaiKeuangan], [0, 0, ''], 'bawaan');
+  galat(api('simpanPengaturan', token, Object.assign({}, atur, { saldoAwalTunai: -1 })), 'VALIDASI');
+  galat(api('simpanPengaturan', token, Object.assign({}, atur, { saldoAwalBank: 'abc' })), 'VALIDASI');
+  galat(api('simpanPengaturan', token, Object.assign({}, atur, { tanggalMulaiKeuangan: '01/02/2026' })), 'VALIDASI');
+  const mulai = geserUji(hari, -10);
+  const baru = ok(api('simpanPengaturan', token, Object.assign({}, atur, { saldoAwalTunai: 500000, saldoAwalBank: 100000, tanggalMulaiKeuangan: mulai })));
+  sama([baru.saldoAwalTunai, baru.saldoAwalBank, baru.tanggalMulaiKeuangan], [500000, 100000, mulai]);
+  sama(ok(api('getPengaturan', token)).tanggalMulaiKeuangan, mulai, 'teks tanggal tidak berubah jadi Date');
+  // Tampilan lama (tanpa kunci keuangan) tidak boleh mengosongkan.
+  const lama = Object.assign({}, atur);
+  ['saldoAwalTunai', 'saldoAwalBank', 'tanggalMulaiKeuangan'].forEach((k) => delete lama[k]);
+  sama(ok(api('simpanPengaturan', token, lama)).saldoAwalTunai, 500000, 'tidak tertimpa');
+  // Kas awal = saldo awal + mutasi sejak tanggal mulai: sewa Bank -100.000 (3 hari lalu) mengurangi kas awal hari ini.
+  const dariMulai = lapKeu(mulai, hari);
+  sama([dariMulai.arusKas.kasAwal, dariMulai.dompet[0].awal, dariMulai.dompet[1].awal], [600000, 500000, 100000]);
+  lapAwalF15 = lapKeu(hari, hari);
+  sama(lapAwalF15.dompet.map((d) => d.awal), [500000, 0], 'sewa bank 3 hari lalu mengurangi saldo bank awal');
+  sama(lapAwalF15.dompet[0].awal + lapAwalF15.dompet[1].awal, lapAwalF15.arusKas.kasAwal, 'dompet = kas awal');
+  pastikan(!lapAwalF15.catatan.some((c) => /mulai pembukuan/.test(c)), 'tanpa catatan bila dari >= mulai');
+  // Data sebelum tanggal mulai tidak dihitung (kas Rp 1 di 400 hari lalu).
+  pastikan(lapKeu(geserUji(mulai, -2), hari).catatan.some((c) => /mulai pembukuan/.test(c)), 'catatan mulai pembukuan');
+});
+
+uji('[F15] Cocokkan uang masuk: daftar, validasi all-or-nothing, upsert, status berubah setelah void', () => {
+  const hari = hariIniUji();
+  ok(api('simpanItem', token, { nama: 'Barang Uji F15', tipe: 'Barang', hargaJual: 10000, hargaBeli: 6000, stokAwal: 500, lacak: true }));
+  const idBarang = ok(api('listItem', token, { q: 'Barang Uji F15' }))[0].id;
+  const jual = (qty, metode) => ok(api('buatTransaksi', token, { items: [{ idItem: idBarang, qty }], metode, bayar: metode === 'Tunai' ? qty * 20000 : undefined })); // lebih dari cukup walau pajak aktif
+  const baris = (m) => ok(api('daftarCocokkan', token, {})).baris.find((b) => b.tanggal === hari && b.metode === m);
+  const awalQris = baris('QRIS') ? baris('QRIS').penjualan : 0;
+  const awalTf = baris('Transfer') ? baris('Transfer').penjualan : 0;
+  const q = jual(2, 'QRIS');
+  const a = jual(3, 'Transfer');
+  const b = jual(1, 'Transfer');
+  jual(1, 'Tunai');
+  const d0 = ok(api('daftarCocokkan', token, {}));
+  pastikan(d0.baris.every((x) => x.metode !== 'Tunai'), 'Tunai tidak dicocokkan');
+  const rq = baris('QRIS');
+  const rt = baris('Transfer');
+  sama([rq.penjualan, rt.penjualan, rq.status, rt.status, rq.diterima, rq.potongan, rq.persen], [awalQris + q.total, awalTf + a.total + b.total, 'belum', 'belum', null, null, null]);
+  pastikan(rq.jumlahNota >= 1 && d0.belum >= 2, 'jumlahNota & belum');
+  sama(ok(api('daftarCocokkan', token, { dari: geserUji(hari, -100) })).rentang.dari, geserUji(hari, -100));
+  galat(api('daftarCocokkan', token, { dari: geserUji(hari, -400) }), 'VALIDASI');
+
+  // Validasi: semua dicek dulu; satu salah = tidak ada yang tersimpan.
+  const sebelumBaris = barisData('Cocokkan').length;
+  galat(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: rq.penjualan - 100 }, { tanggal: hari, metode: 'Transfer', diterima: rt.penjualan + 1 }]), 'VALIDASI');
+  galat(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: -5 }]), 'VALIDASI');
+  galat(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'Tunai', diterima: 5 }]), 'VALIDASI');
+  galat(api('simpanCocokkan', token, [{ tanggal: geserUji(hari, 1), metode: 'QRIS', diterima: 5 }]), 'VALIDASI');
+  galat(api('simpanCocokkan', token, [{ tanggal: geserUji(hari, -20), metode: 'QRIS', diterima: 5 }]), 'VALIDASI'); // tak ada penjualan
+  galat(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: 5 }, { tanggal: hari, metode: 'QRIS', diterima: 6 }]), 'VALIDASI');
+  galat(api('simpanCocokkan', token, []), 'VALIDASI');
+  sama(barisData('Cocokkan').length, sebelumBaris, 'tidak ada yang tersimpan');
+  sama(baris('QRIS').status, 'belum');
+
+  // Simpan: QRIS terima 99,3% (MDR 0,7%); Transfer terima 9.000 lebih kecil dari penjualan (potongan besar, hanya untuk uji).
+  const diterimaQ = Math.round(rq.penjualan * 0.993);
+  const s1 = ok(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: diterimaQ }, { tanggal: hari, metode: 'Transfer', diterima: awalTf + 9000 }]));
+  sama([s1.tersimpan, s1.totalPotongan], [2, rq.penjualan - diterimaQ + (rt.penjualan - awalTf - 9000)]);
+  sama(barisData('Cocokkan').length, sebelumBaris + 2);
+  const cq = baris('QRIS');
+  sama([cq.status, cq.diterima, cq.potongan], ['cocok', diterimaQ, rq.penjualan - diterimaQ]);
+  sama(cq.persen, Math.round(((rq.penjualan - diterimaQ) / rq.penjualan) * 10000) / 100);
+  const baruTulis = barisData('Cocokkan').find((r) => r[1] === 'QRIS');
+  sama(typeof baruTulis[0], 'string', 'Tanggal disimpan sebagai teks');
+  sama(baruTulis[0], hari);
+
+  // Upsert: simpan ulang tanggal+metode yang sama menimpa, bukan menambah baris.
+  ok(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: rq.penjualan }]));
+  sama(barisData('Cocokkan').length, sebelumBaris + 2, 'upsert');
+  sama([baris('QRIS').potongan, baris('QRIS').persen], [0, 0]);
+  ok(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: diterimaQ }]));
+
+  // Laporan keuangan memakai potongan: beban "MDR", saldo Bank berkurang, belumCocok turun.
+  const L = lapKeu(hari, hari);
+  const potongan = baris('QRIS').potongan + baris('Transfer').potongan;
+  sama(L.labaRugi.potonganMdr, potongan);
+  sama(L.ringkasan.belumCocok, 0);
+  const bank = L.dompet[1];
+  const bruto = L.penjualanPerMetode.filter((m) => m.metode !== 'Tunai').reduce((s, m) => s + m.total, 0);
+  pastikan(bank.masuk >= bruto, 'Bank menerima penjualan bruto');
+
+  // Void satu nota Transfer: penjualan turun, status 'berubah', potongan dihitung ulang dari penjualan terbaru.
+  ok(api('voidTransaksi', token, a.noNota, 'uji cocokkan'));
+  const rb = baris('Transfer');
+  sama([rb.status, rb.penjualan, rb.diterima, rb.potongan], ['berubah', awalTf + b.total, awalTf + 9000, Math.max(0, awalTf + b.total - (awalTf + 9000))]);
+  const Lb = lapKeu(hari, hari);
+  sama(Lb.ringkasan.belumCocok, 1, 'berubah dihitung perlu dicocokkan');
+  sama(Lb.labaRugi.potonganMdr, baris('QRIS').potongan + rb.potongan, 'potongan ikut angka terbaru');
+  ok(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'Transfer', diterima: awalTf + b.total }]));
+  sama(baris('Transfer').status, 'cocok');
+});
+
+uji('[F15] laporanKeuangan konsisten dengan sheet & laporanRingkas; kontrak bentuk hasil; batas rentang', () => {
+  const hari = hariIniUji();
+  const dari = geserUji(hari, -5);
+  const L = lapKeu(dari, hari);
+  const ringkas = ok(api('laporanRingkas', token, { dari, sampai: hari }));
+  sama([L.labaRugi.penjualanKotor - L.labaRugi.diskon, L.labaRugi.pajak, L.labaRugi.hpp, L.labaRugi.labaKotor],
+    [ringkas.penjualanBersih, ringkas.pajak, ringkas.hpp, ringkas.labaKotor], 'sama dengan laporanRingkas');
+  sama(L.labaRugi.labaBersih, ringkas.labaBersih - L.labaRugi.potonganMdr, 'laba bersih = ringkas − MDR');
+  sama(L.labaRugi.penjualanBersih, L.ringkasan.penjualanBersih);
+  // Kontrak.
+  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan']);
+  sama(L.periode, { dari, sampai: hari, satuan: 'hari' });
+  sama(Object.keys(L.toko), ['nama', 'alamat', 'telepon']);
+  sama(L.rincian.length, 6, 'semua hari termasuk yang nol');
+  pastikan(/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2}$/.test(L.rincian[0].label), L.rincian[0].label);
+  sama(L.penjualanPerMetode.map((m) => m.metode), ['Tunai', 'QRIS', 'Transfer']);
+  // Penjualan per metode = sheet Transaksi (Lunas, hari ini).
+  const trx = barisData('Transaksi').filter((r) => r[kolom('Transaksi', 'Status')] !== 'Batal' && hariDari(r[kolom('Transaksi', 'Tanggal')]) >= dari);
+  const total = (m) => trx.filter((r) => r[kolom('Transaksi', 'Metode')] === m).reduce((s, r) => s + r[kolom('Transaksi', 'Total')], 0);
+  sama(L.penjualanPerMetode.map((m) => m.total), ['Tunai', 'QRIS', 'Transfer'].map(total));
+  // Identitas pembukuan.
+  sama(L.arusKas.kasAkhir, L.arusKas.kasAwal + L.arusKas.kenaikan);
+  sama(L.arusKas.kegiatan.reduce((s, k) => s + k.total, 0), L.arusKas.kenaikan);
+  sama(L.arusKas.kegiatan.map((k) => k.kode), ['OPERASI', 'INVESTASI', 'PENDANAAN']);
+  sama(L.dompet.reduce((s, d) => s + d.akhir, 0), L.ringkasan.saldoKasAkhir);
+  sama(L.ringkasan.kasMasuk - L.ringkasan.kasKeluar, L.arusKas.kenaikan);
+  sama(L.dompet.map((d) => d.awal + d.masuk - d.keluar), L.dompet.map((d) => d.akhir));
+  sama(L.rincian.reduce((s, r) => s + r.labaBersih, 0), L.labaRugi.labaBersih, 'rincian menjumlah ke laba');
+  sama(L.rincian.reduce((s, r) => s + r.penjualan, 0), L.labaRugi.penjualanBersih);
+  sama(L.labaRugi.totalBeban, L.labaRugi.beban.reduce((s, b) => s + b.nilai, 0) + L.labaRugi.potonganMdr);
+  // Pengeluaran: terbaru dulu, memuat sewa 3 hari lalu (Batal tampil dengan status).
+  const sewa = L.pengeluaran.find((x) => x.id === idSewaMundur);
+  sama([sewa.dompet, sewa.kelompok, sewa.status, sewa.jumlah], ['Bank', 'BEBAN', 'Aktif', 100000]);
+  pastikan(L.pengeluaran.some((x) => x.status === 'Batal'), 'entri Batal ikut dengan status');
+  pastikan(L.pengeluaran.every((x, i, arr) => i === 0 || arr[i - 1].tanggal >= x.tanggal), 'terbaru dulu');
+  pastikan(L.arusKas.kegiatan[1].baris.length === 0 || L.arusKas.kegiatan[1].baris.every((b) => b.nilai < 0), 'investasi = keluar');
+  // Satuan & batas rentang.
+  const panjang = lapKeu(geserUji(hari, -90), hari);
+  sama(panjang.periode.satuan, 'bulan');
+  pastikan(panjang.rincian.length >= 3 && /^[A-Z][a-z]{2} \d{4}$/.test(panjang.rincian[0].label), panjang.rincian[0].label);
+  sama(lapKeu(geserUji(hari, -61), hari).periode.satuan, 'hari', '62 hari masih harian');
+  sama(lapKeu(geserUji(hari, -62), hari).periode.satuan, 'bulan', '63 hari bulanan');
+  galat(api('laporanKeuangan', token, { dari: geserUji(hari, -400), sampai: hari }), 'VALIDASI');
+  galat(api('laporanKeuangan', token, { dari: '2026-13-01', sampai: hari }), 'VALIDASI');
+  ok(api('laporanKeuangan', token, { dari: geserUji(hari, -365), sampai: hari }));
+  // Ekspor lama tetap berjalan dengan kas berkelompok.
+  ok(api('eksporLaporan', token, { dari, sampai: hari }));
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);

@@ -10,7 +10,8 @@ function infoShift(token) {
     const temu = cariShiftAktif_(sesi.u);
     return {
       wajibBukaKasir: toko.wajibBukaKasir,
-      kategori: KATEGORI_KAS,
+      kategori: kategoriKasPerJenis_(),
+      kategoriKas: kategoriKasPilihan_(),
       pecahan: PECAHAN_UANG,
       shift: temu ? susunRekapShift_(temu.shift, toko, new Date()) : null,
     };
@@ -35,24 +36,35 @@ function bukaShift(token, data) {
   });
 }
 
+/**
+ * Catat kas. Kasir: tunai, waktu sekarang, wajib punya shift terbuka. Admin: boleh tanpa shift, dengan
+ * `tanggal` ('yyyy-MM-dd', maks hari ini & 400 hari ke belakang; kosong = sekarang) dan `dompet` ('Tunai'|'Bank').
+ * Hanya kas tunai bertanggal "sekarang" yang ikut rekap laci shift terbuka.
+ */
 function catatKas(token, data) {
   return jalankan_(token, ROLE.KASIR, function (sesi) {
-    const k = normalisasiKas_(data);
     const toko = infoToko_(bacaPengaturan_());
+    const tz = toko.zonaWaktu;
+    const admin = sesi.r === ROLE.ADMIN;
+    const hari = hariIni_(tz);
+    const k = normalisasiKas_(data, admin, hari);
     return denganKunci_(function () {
       const temu = cariShiftAktif_(sesi.u);
       // Kasir hanya mencatat kas selama shift-nya terbuka; Admin boleh mencatat kas toko tanpa shift.
-      if (!temu && sesi.r !== ROLE.ADMIN) throw galat_('SHIFT_TUTUP', 'Buka kasir (shift) terlebih dahulu.');
+      if (!temu && !admin) throw galat_('SHIFT_TUTUP', 'Buka kasir (shift) terlebih dahulu.');
       const sekarang = new Date();
-      const entri = {
-        id: nomorUrut_('KAS_URUT', 'KAS', sekarang, toko.zonaWaktu), tanggal: formatWaktu_(sekarang, toko.zonaWaktu),
-        jenis: k.jenis, kategori: k.kategori, jumlah: k.jumlah, keterangan: k.keterangan, user: sesi.u, shift: temu ? temu.shift.id : '',
-      };
-      tambahObjek_(bacaHeader_(SHEET.KAS), [{
-        ID: entri.id, Tanggal: sekarang, Jenis: k.jenis, Kategori: k.kategori, Jumlah: k.jumlah,
-        Keterangan: amanSel_(k.keterangan), User: sesi.u, Shift: entri.shift,
+      const mundur = !!k.tanggal && k.tanggal < hari;
+      const waktu = mundur ? waktuDariTanggal_(k.tanggal, 12, tz) : sekarang;
+      const idShift = temu && !mundur && k.dompet === 'Tunai' ? temu.shift.id : '';
+      const id = nomorUrut_('KAS_URUT', 'KAS', sekarang, tz);
+      tambahObjek_(tabelKasTulis_(), [{
+        ID: id, Tanggal: waktu, Jenis: k.jenis, Kategori: k.kategori, Jumlah: k.jumlah,
+        Keterangan: amanSel_(k.keterangan), User: sesi.u, Shift: idShift, Dompet: k.dompet,
       }]);
-      return entri;
+      return {
+        id: id, tanggal: formatWaktu_(waktu, tz), jenis: k.jenis, kategori: k.kategori, kelompok: k.kelompok, dompet: k.dompet,
+        jumlah: k.jumlah, keterangan: k.keterangan, user: sesi.u, shift: idShift, status: 'Aktif',
+      };
     });
   });
 }
@@ -125,14 +137,16 @@ function listShift(token, filter) {
   });
 }
 
+/** Entri kas. Entri Batal disembunyikan kecuali filter.sertakanBatal; ringkasan tidak pernah menghitung Batal & pindah uang. */
 function listKas(token, filter) {
   return jalankan_(token, ROLE.ADMIN, function () {
     const f = filter || {};
     const tz = zonaWaktu_(bacaPengaturan_());
     const r = rentangLaporan_(f.dari, f.sampai, hariIni_(tz));
     const jenis = f.jenis ? String(f.jenis) : '';
-    const kas = kumpulkanKas_(r, tz).filter(function (k) { return !jenis || k.jenis === jenis; });
-    return { baris: kas.slice(0, 300), ringkas: ringkasKas_(kas), penuh: kas.length > 300, rentang: r };
+    const semua = kumpulkanKas_(r, tz, true).filter(function (k) { return !jenis || k.jenis === jenis; });
+    const tampil = semua.filter(function (k) { return f.sertakanBatal === true || k.status !== 'Batal'; });
+    return { baris: tampil.slice(0, 300), ringkas: ringkasKas_(semua), penuh: tampil.length > 300, rentang: r };
   });
 }
 
@@ -184,40 +198,65 @@ function kumpulkanShift_(shift, sampai, tz) {
     trx.push({ metode: String(r[t.kol.Metode]), status: String(r[t.kol.Status]), total: angka_(r[t.kol.Total]) });
     return true;
   });
+  // Kas dibaca penuh (bukan mundur berdasarkan waktu): entri bertanggal mundur membuat urutan baris tak lagi kronologis.
   const kas = [];
-  telusuriMundur_(SHEET.KAS, function (r, i, t) {
-    const tgl = r[t.kol.Tanggal];
-    if (tgl instanceof Date && tgl.getTime() < mulai) return false;
-    if (String(r[t.kol.Shift]) === shift.id) {
-      kas.push({
-        id: String(r[t.kol.ID]), tanggal: formatWaktu_(tgl, tz || Session.getScriptTimeZone()), jenis: String(r[t.kol.Jenis]),
-        kategori: String(r[t.kol.Kategori]), jumlah: angka_(r[t.kol.Jumlah]), keterangan: String(r[t.kol.Keterangan] || ''),
-      });
-    }
-    return true;
+  const tk = bacaTabel_(SHEET.KAS);
+  tk.baris.forEach(function (r) {
+    if (String(selKas_(tk, r, 'Shift')) !== shift.id) return;
+    const k = kasDariBaris_(tk, r, tz || Session.getScriptTimeZone(), {});
+    if (k.status !== 'Batal' && k.dompet === 'Tunai') kas.push(k);
   });
   return { trx: trx, kas: kas };
 }
 
-/** Entri kas dalam rentang tanggal, terbaru dulu. */
-function kumpulkanKas_(rentang, tz) {
+/** Nilai kolom Kas yang boleh belum ada di sheet lama (Dompet, Status, Ref) → '' bila tidak ada. */
+function selKas_(t, r, nama) {
+  return t.kol[nama] === undefined ? '' : r[t.kol[nama]];
+}
+
+function kasDariBaris_(t, r, tz, pengguna) {
+  const jenis = String(r[t.kol.Jenis]);
+  const kategori = String(r[t.kol.Kategori]);
+  const user = String(r[t.kol.User]).toLowerCase();
+  return {
+    id: String(r[t.kol.ID]), tanggal: formatWaktu_(r[t.kol.Tanggal], tz), jenis: jenis, kategori: kategori, kelompok: kelompokKas_(jenis, kategori),
+    jumlah: angka_(r[t.kol.Jumlah]), keterangan: String(r[t.kol.Keterangan] || ''), user: user,
+    namaUser: pengguna[user] ? pengguna[user].nama : user, shift: String(r[t.kol.Shift] || ''),
+    dompet: String(selKas_(t, r, 'Dompet')).trim() || 'Tunai', status: String(selKas_(t, r, 'Status')).trim() === 'Batal' ? 'Batal' : 'Aktif',
+    ref: String(selKas_(t, r, 'Ref') || ''),
+  };
+}
+
+/** Header sheet Kas siap ditulis; menambah kolom Dompet/Status/Ref otomatis pada toko lama. */
+function tabelKasTulis_() {
+  let t = bacaHeader_(SHEET.KAS);
+  if (!('Dompet' in t.kol) || !('Status' in t.kol) || !('Ref' in t.kol)) {
+    siapkanSheet_(SpreadsheetApp.getActive(), SHEET.KAS);
+    t = bacaHeader_(SHEET.KAS);
+  }
+  return t;
+}
+
+/**
+ * Entri kas dalam rentang tanggal (hari setempat), terbaru dulu. Sheet dibaca sekali dan diurutkan ulang
+ * karena entri bertanggal mundur tidak berurutan. Batal ikut hanya bila `sertakanBatal`.
+ */
+function kumpulkanKas_(rentang, tz, sertakanBatal) {
   const pengguna = petaPengguna_();
+  const t = bacaTabel_(SHEET.KAS);
   const hasil = [];
-  telusuriMundur_(SHEET.KAS, function (r, i, t) {
+  t.baris.forEach(function (r, i) {
     const tgl = r[t.kol.Tanggal];
-    if (!(tgl instanceof Date)) return true;
-    const waktu = Utilities.formatDate(tgl, tz, 'yyyy-MM-dd HH:mm');
-    const hari = waktu.slice(0, 10);
-    if (hari < rentang.dari) return false;
-    if (hari > rentang.sampai) return true;
-    const user = String(r[t.kol.User]).toLowerCase();
-    hasil.push({
-      id: String(r[t.kol.ID]), tanggal: waktu, jenis: String(r[t.kol.Jenis]), kategori: String(r[t.kol.Kategori]),
-      jumlah: angka_(r[t.kol.Jumlah]), keterangan: String(r[t.kol.Keterangan] || ''), user: user,
-      namaUser: pengguna[user] ? pengguna[user].nama : user, shift: String(r[t.kol.Shift] || ''),
-    });
-    return true;
+    if (!(tgl instanceof Date)) return;
+    const hari = Utilities.formatDate(tgl, tz, 'yyyy-MM-dd');
+    if (hari < rentang.dari || hari > rentang.sampai) return;
+    const k = kasDariBaris_(t, r, tz, pengguna);
+    if (k.status === 'Batal' && !sertakanBatal) return;
+    k.idx = i;
+    hasil.push(k);
   });
+  hasil.sort(function (a, b) { return a.tanggal === b.tanggal ? b.idx - a.idx : a.tanggal < b.tanggal ? 1 : -1; });
+  hasil.forEach(function (k) { delete k.idx; });
   return hasil;
 }
 

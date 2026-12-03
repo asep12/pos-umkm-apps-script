@@ -18,6 +18,7 @@ const SHEET = Object.freeze({
   SHIFT: 'Shift',
   BILL: 'Bill',
   FOTO: 'Foto_Item',
+  COCOKKAN: 'Cocokkan',
 });
 
 // Sumber kebenaran header. Urutan hanya berlaku untuk sheet baru; kolom baru ditambah di ujung kanan.
@@ -32,16 +33,19 @@ const SKEMA = Object.freeze({
   Harga_Log: ['Tanggal', 'ID Item', 'Harga Beli Lama', 'Harga Beli Baru', 'Harga Jual Lama', 'Harga Jual Baru', 'User'],
   Pengguna: ['Username', 'Nama', 'PIN Hash', 'Salt', 'Role', 'Aktif', 'Ganti PIN'],
   Pengaturan: ['Kunci', 'Nilai'],
-  Kas: ['ID', 'Tanggal', 'Jenis', 'Kategori', 'Jumlah', 'Keterangan', 'User', 'Shift'],
+  // Dompet: 'Tunai' | 'Bank' (kosong = Tunai). Status: '' aktif | 'Batal'. Ref: ID pasangan pada pindah uang antar dompet.
+  Kas: ['ID', 'Tanggal', 'Jenis', 'Kategori', 'Jumlah', 'Keterangan', 'User', 'Shift', 'Dompet', 'Status', 'Ref'],
   Shift: ['ID', 'Kasir', 'Buka', 'Modal Awal', 'Tutup', 'Jumlah Transaksi', 'Penjualan Tunai', 'Penjualan Non Tunai',
     'Kas Masuk', 'Kas Keluar', 'Kas Seharusnya', 'Kas Fisik', 'Selisih', 'Status', 'Catatan'],
   Bill: ['ID', 'Nama', 'Items', 'Catatan', 'Status', 'Dibuat', 'Diperbarui', 'Kasir', 'No Nota'],
   // Foto produk (data URL JPEG kecil) disimpan di Spreadsheet agar ikut tersalin bersama toko.
   Foto_Item: ['ID Item', 'Data', 'Diperbarui'],
+  // Uang QRIS/Transfer yang benar-benar masuk per hari × metode; Potongan = Penjualan − Diterima (MDR/admin). Tanggal = teks.
+  Cocokkan: ['Tanggal', 'Metode', 'Penjualan', 'Diterima', 'Potongan', 'User', 'Dicatat'],
 });
 
 // Kolom baru yang boleh belum ada di toko lama (belum Setup Awal ulang); ditambahkan otomatis saat pertama ditulis.
-const SKEMA_OPSIONAL = Object.freeze({ Resep: ['Porsi'], Item: ['Golongan'] });
+const SKEMA_OPSIONAL = Object.freeze({ Resep: ['Porsi'], Item: ['Golongan'], Kas: ['Dompet', 'Status', 'Ref'] });
 
 const CACHE_TTL = 600; // 10 menit
 const CACHE_POTONGAN = 50000; // karakter per kunci, aman di bawah batas 100 KB

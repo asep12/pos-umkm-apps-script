@@ -15,6 +15,9 @@ function pengaturanDefault_() {
     ZONA_WAKTU: Session.getScriptTimeZone(),
     IZINKAN_STOK_MINUS: 'Tidak',
     WAJIB_BUKA_KASIR: 'Tidak',
+    SALDO_AWAL_TUNAI: 0,
+    SALDO_AWAL_BANK: 0,
+    TANGGAL_MULAI_KEUANGAN: '',
     VERSI: VERSI,
   };
 }
@@ -55,6 +58,9 @@ function infoToko_(atur) {
     izinkanStokMinus: String(atur.IZINKAN_STOK_MINUS) === 'Ya',
     wajibBukaKasir: String(atur.WAJIB_BUKA_KASIR) === 'Ya',
     zonaWaktu: zonaWaktu_(atur),
+    saldoAwalTunai: keuanganDariPengaturan_(atur).saldoAwalTunai,
+    saldoAwalBank: keuanganDariPengaturan_(atur).saldoAwalBank,
+    tanggalMulaiKeuangan: keuanganDariPengaturan_(atur).tanggalMulaiKeuangan,
     versi: VERSI,
   };
 }
@@ -67,7 +73,8 @@ function getPengaturan(token) {
 
 function simpanPengaturan(token, input) {
   return jalankan_(token, ROLE.ADMIN, function () {
-    const nilai = normalisasiPengaturan_(input);
+    // Kunci keuangan (saldo awal, tanggal mulai) hanya ikut bila dikirim, agar tampilan lama tidak menimpanya.
+    const nilai = Object.assign(normalisasiPengaturan_(input), normalisasiKeuangan_(input));
     denganKunci_(function () {
       const t = bacaTabel_(SHEET.PENGATURAN);
       const kolNilai = t.kol.Nilai;

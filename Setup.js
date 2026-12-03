@@ -13,7 +13,7 @@ function validasiKolom_() {
     Transaksi: { Metode: METODE, Status: ['Lunas', 'Menunggu', 'Batal'] },
     Stok_Log: { Jenis: ['Masuk', 'Keluar', 'Opname', 'Jual', 'Void', 'Koreksi'] },
     Pengguna: { Role: [ROLE.ADMIN, ROLE.KASIR], Aktif: ['Ya', 'Tidak'], 'Ganti PIN': ['Ya', 'Tidak'] },
-    Kas: { Jenis: ['Masuk', 'Keluar'], Kategori: KATEGORI_KAS.Masuk.concat(KATEGORI_KAS.Keluar) },
+    Kas: { Jenis: ['Masuk', 'Keluar'], Kategori: namaKategoriKasSemua_(), Dompet: DOMPET.slice(), Status: ['Batal'] },
     Shift: { Status: ['Buka', 'Tutup'] },
     Bill: { Status: ['Terbuka', 'Dibayar', 'Batal'] },
   };

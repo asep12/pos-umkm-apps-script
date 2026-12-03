@@ -154,9 +154,12 @@ function susunLaporan_(r, tz, batasTerlaris) {
  * Kumpulkan transaksi dalam rentang + baris Detail-nya, dibaca mundur.
  * Detail satu nota ditulis berurutan; berhenti setelah semua nota rentang ditemukan.
  */
-function kumpulkanPenjualan_(rentang, tz) {
+function kumpulkanPenjualan_(rentang, tz, opsi) {
+  // detailDari: baca baris Detail hanya untuk nota pada/ setelah tanggal ini (laporan keuangan butuh riwayat trx tanpa detail).
+  const detailDari = opsi && opsi.detailDari ? opsi.detailDari : rentang.dari;
   const trx = [];
   const dalamRentang = {};
+  let perluDetail = 0;
   telusuriMundur_(SHEET.TRANSAKSI, function (r, i, t) {
     const tgl = r[t.kol.Tanggal];
     if (!(tgl instanceof Date)) return true;
@@ -165,7 +168,10 @@ function kumpulkanPenjualan_(rentang, tz) {
     if (hari < rentang.dari) return false;
     if (hari > rentang.sampai) return true;
     const no = String(r[t.kol['No Nota']]).trim().toUpperCase();
-    dalamRentang[no] = true;
+    if (hari >= detailDari) {
+      dalamRentang[no] = true;
+      perluDetail++;
+    }
     trx.push({
       noNota: no, hari: hari, jam: Number(waktu.slice(11, 13)), waktu: waktu,
       kasir: String(r[t.kol.Kasir]).toLowerCase(), metode: String(r[t.kol.Metode]), status: String(r[t.kol.Status]),
@@ -175,7 +181,7 @@ function kumpulkanPenjualan_(rentang, tz) {
   });
 
   const detail = [];
-  let sisa = trx.length;
+  let sisa = perluDetail;
   const ditemukan = {};
   if (sisa) {
     telusuriMundur_(SHEET.DETAIL, function (r, i, t) {
