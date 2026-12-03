@@ -303,6 +303,8 @@
 
   const isAdmin = () => S.sesi && S.sesi.role === 'Admin';
   const modeRetail = () => S.toko && S.toko.mode === 'Retail';
+  /** Aturan fitur per jenis usaha dari server (infoToko_.fitur); bawaan = semua fitur. */
+  const fiturToko = () => (S.toko && S.toko.fitur) || { resep: true, bill: true, tipeBoleh: ['Barang', 'Bahan', 'Menu'] };
   const kosong = (teks) => h('div', { class: 'kosong', text: teks });
   /** Keadaan gagal memuat: sebut apa yang gagal + satu tombol untuk mencoba lagi (tanpa harus ke menu akun). */
   const galatMuat = (g, cadangan, ulang) => h('div', { class: 'kosong galat-muat', role: 'alert' },
@@ -372,6 +374,7 @@
     let disembunyikan = false;
     try { disembunyikan = localStorage.getItem('pos_mulai_sembunyi') === '1'; } catch (e) { /* abaikan */ }
     const langkah = [
+      { selesai: jenisSudahDipilih(), teks: 'Pilih jenis usaha (toko barang, kafe, atau campuran)', tombol: 'Pilih', aksi: bukaPilihJenis },
       { selesai: !p.namaBawaan, teks: 'Isi nama, alamat & pengaturan toko', tombol: 'Pengaturan', ke: 'admin' },
       { selesai: p.jumlahItem > 0, teks: 'Tambah item jualan (atau jalankan POS › Contoh Data di Spreadsheet)', tombol: 'Item', ke: 'item' },
       { selesai: p.jumlahKasir > 0, teks: 'Buat akun kasir', tombol: 'Pengguna', ke: 'admin' },
@@ -392,7 +395,7 @@
       h('ol', { class: 'daftar-langkah' }, langkah.map((l) => h('li', { class: l.selesai ? 'selesai' : null },
         h('span', { class: 'penanda', 'aria-hidden': 'true' }, l.selesai ? ikon('centang') : null),
         h('span', { class: 'teks' }, h('span', { class: 'sr-only', text: l.selesai ? 'Selesai: ' : 'Belum: ' }), l.teks),
-        l.selesai ? null : h('button', { type: 'button', class: 'tombol kecil', text: l.tombol, onclick: () => pindahLayar(l.ke) }))))));
+        l.selesai ? null : h('button', { type: 'button', class: 'tombol kecil', text: l.tombol, onclick: () => (l.aksi ? l.aksi() : pindahLayar(l.ke)) }))))));
   }
 
   /** 'YYYY-MM-DD' hari ini menurut zona waktu toko. */
@@ -625,9 +628,7 @@
     S.gayaStruk = '@page { margin: 0; } @media print { #struk { width: ' +
       (S.toko.lebarStruk === 80 ? '72mm; margin: 0 4mm' : '48mm; margin: 0 5mm') + '; } }';
     $('#label-pajak').textContent = 'Pajak ' + angka(S.toko.pajakPersen) + '%';
-    // Mode Retail: sembunyikan tipe Bahan/Menu di filter daftar item.
-    $('#filter-tipe').hidden = modeRetail();
-    if (modeRetail()) $('#filter-tipe').value = '';
+    terapkanJenisUsaha();
     const dl = $('#daftar-kategori');
     dl.replaceChildren(...S.kategori.map((k) => h('option', { value: k })));
     // Bangun menu hanya bila peran berubah; menyusun ulang tiap penyegaran membuat navigasi berkedip.
@@ -819,7 +820,7 @@
       let stok = null;
       if (dilacakLangsung(p)) {
         if (p.stok <= 0) stok = h('span', { class: 'stok-produk habis', text: 'Habis' });
-        else stok = h('span', { class: 'stok-produk' + (p.menipis ? ' menipis' : ''), text: 'Stok ' + angka(p.stok) + ' ' + p.satuan });
+        else stok = h('span', { class: 'stok-produk' + (p.menipis ? ' menipis' : ''), text: 'Stok ' + angka(p.stok) + (modeRetail() && p.satuan === 'porsi' ? '' : ' ' + p.satuan) });
       }
       if (berporsi(p)) {
         if (p.porsiTersedia <= 0) stok = h('span', { class: 'stok-produk habis', text: 'Habis' });
@@ -2597,9 +2598,17 @@
   // ======================================================================
   let daftarBill = [];
 
+  /** Toko barang tidak memakai bill meja; tombolnya tetap muncul hanya bila masih ada bill lama yang terbuka. */
+  function perbaruiTombolBill() {
+    const pakai = fiturToko().bill;
+    $('#tombol-bill').hidden = !pakai && !daftarBill.length;
+    $('#simpan-bill').hidden = !pakai && !S.billAktif;
+  }
+
   function renderInfoBill() {
     const b = S.billAktif;
     $('#info-bill').hidden = !b;
+    perbaruiTombolBill();
     $('#simpan-bill').textContent = b ? 'Perbarui bill' : 'Simpan bill';
     if (b) {
       $('#info-bill-nama').textContent = 'Bill: ' + b.nama;
@@ -2618,6 +2627,7 @@
     try {
       daftarBill = await api('listBill');
       aturJumlahBill(daftarBill.length);
+      perbaruiTombolBill();
     } catch (g) { /* badge saja; abaikan */ }
     return daftarBill;
   }
@@ -3068,6 +3078,118 @@
   });
 
   // ======================================================================
+  // Jenis usaha: Toko barang (Retail) / Kafe (F&B) / Campuran
+  // ======================================================================
+  const JENIS_USAHA = [
+    { mode: 'Retail', judul: 'Toko barang', ket: 'Pakaian, sembako, barang satuan. Stok per barang, HPP = harga beli.',
+      efek: 'Bahan, Menu, resep, dan Bill meja disembunyikan dari form item dan kasir. Item lama bertipe Menu/Bahan tetap tampil di daftar Item dan tetap bisa dijual atau diubah.' },
+    { mode: 'F&B', judul: 'Kafe / makanan & minuman', ket: 'Menu dengan resep, HPP dari bahan, bill meja.',
+      efek: 'Form item baru memakai tipe Menu bawaan, lengkap dengan resep dan Bill meja. Barang kemasan tetap boleh dijual.' },
+    { mode: 'Campuran', judul: 'Campuran', ket: 'Toko barang dan kafe sekaligus: semua fitur aktif.',
+      efek: 'Semua fitur tampil: Barang, Bahan, Menu, resep, dan Bill meja.' },
+  ];
+  const namaJenis = (mode) => (JENIS_USAHA.find((j) => j.mode === mode) || JENIS_USAHA[2]).judul;
+
+  /** Sesuaikan tampilan dengan jenis usaha yang aktif (dipanggil tiap data awal dimuat). */
+  function terapkanJenisUsaha() {
+    // Tipe Bahan/Menu tidak ditawarkan di filter daftar item bila jenis usaha tidak memakainya.
+    $('#filter-tipe').hidden = !fiturToko().resep;
+    if (!fiturToko().resep) $('#filter-tipe').value = '';
+    // Teks khusus toko barang: elemen ber-atribut data-teks-retail (teks asli disimpan di data-teks-asli).
+    $$('[data-teks-retail]').forEach((el) => {
+      if (el.dataset.teksAsli === undefined) el.dataset.teksAsli = el.textContent;
+      el.textContent = modeRetail() ? el.dataset.teksRetail : el.dataset.teksAsli;
+    });
+    perbaruiTombolBill();
+    if ($('#at-jenis').children.length) renderKartuJenis($('#at-jenis'), mintaGantiJenis);
+  }
+
+  /** Kartu pilihan jenis usaha (radiogroup): Tab ke kelompok, panah memindah fokus, Enter/Spasi memilih. */
+  function renderKartuJenis(wadah, saatPilih) {
+    const sekarang = S.toko.mode;
+    isiWadah(wadah, JENIS_USAHA.map((j) => h('button', {
+      type: 'button', class: 'kartu-jenis', role: 'radio', 'aria-checked': String(j.mode === sekarang),
+      tabindex: j.mode === sekarang ? '0' : '-1', dataset: { mode: j.mode }, onclick: () => saatPilih(j.mode),
+    }, h('span', { class: 'titik', 'aria-hidden': 'true' }), h('b', { text: j.judul }), h('small', { text: j.ket }))));
+    wadah.onkeydown = (e) => {
+      const arah = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!arah) return;
+      const semua = Array.from(wadah.querySelectorAll('[role=radio]'));
+      const i = semua.indexOf(document.activeElement);
+      if (i === -1) return;
+      e.preventDefault();
+      const tujuan = semua[(i + arah + semua.length) % semua.length];
+      semua.forEach((b) => b.setAttribute('tabindex', b === tujuan ? '0' : '-1'));
+      tujuan.focus();
+    };
+  }
+
+  /** Semua bidang pengaturan tersimpan (bukan isi form yang belum disimpan) + mode baru. */
+  const payloadAtur = (t, mode) => ({
+    nama: t.nama, alamat: t.alamat, telepon: t.telepon, mode: mode, pajakPersen: t.pajakPersen, prefixNota: t.prefixNota,
+    lebarStruk: t.lebarStruk, zonaWaktu: t.zonaWaktu, footer: t.footer, izinkanStokMinus: t.izinkanStokMinus, wajibBukaKasir: t.wajibBukaKasir,
+  });
+  let jenisTertunda = null;
+  let kembaliKePilihan = false;
+
+  function tandaiJenisDipilih() { try { localStorage.setItem('pos_jenis_dipilih', '1'); } catch (e) { /* abaikan */ } }
+  const jenisSudahDipilih = () => {
+    try { if (localStorage.getItem('pos_jenis_dipilih') === '1') return true; } catch (e) { /* abaikan */ }
+    return !!S.toko && S.toko.mode !== 'Campuran';
+  };
+
+  /** Pilih kartu: jenis yang sama hanya ditandai; jenis berbeda meminta konfirmasi di dalam halaman. */
+  function mintaGantiJenis(mode) {
+    if (!isAdmin()) return;
+    if (mode === S.toko.mode) {
+      tandaiJenisDipilih();
+      $('#modal-pilih-jenis').hidden = true;
+      if (S.dasbor) renderMulaiCepat(S.dasbor.penyiapan);
+      return;
+    }
+    jenisTertunda = mode;
+    // Satu dialog di depan sekali waktu: pilihan ditutup dulu, dibuka lagi bila dibatalkan.
+    kembaliKePilihan = !$('#modal-pilih-jenis').hidden;
+    $('#modal-pilih-jenis').hidden = true;
+    const j = JENIS_USAHA.find((x) => x.mode === mode);
+    $('#judul-ganti-jenis').textContent = 'Ganti ke "' + j.judul + '"?';
+    $('#isi-ganti-jenis').textContent = j.efek;
+    $('#gj-pesan').textContent = '';
+    $('#modal-ganti-jenis').hidden = false;
+  }
+  $('#batal-ganti-jenis').addEventListener('click', () => {
+    $('#modal-ganti-jenis').hidden = true;
+    jenisTertunda = null;
+    if (kembaliKePilihan) bukaPilihJenis();
+  });
+  $('#tutup-pilih-jenis').addEventListener('click', () => { $('#modal-pilih-jenis').hidden = true; });
+  $('#ok-ganti-jenis').addEventListener('click', (e) => {
+    if (!jenisTertunda) return;
+    denganTombol(e.currentTarget, 'Menyimpan…', async () => {
+      try {
+        await api('simpanPengaturan', payloadAtur(S.toko, jenisTertunda));
+        tandaiJenisDipilih();
+        await segarkanProduk(false);
+        $('#modal-ganti-jenis').hidden = true;
+        $('#modal-pilih-jenis').hidden = true;
+        S.semuaItem = null;
+        S.dasbor = null;
+        if (layarAktif === 'admin') isiFormAtur(S.toko);
+        if (layarAktif === 'dashboard') bukaDashboard();
+        if (layarAktif === 'kasir') renderProduk();
+        toast('Jenis usaha: ' + namaJenis(S.toko.mode) + '.', 'sukses');
+      } catch (g) {
+        tanganiGalat(g, $('#gj-pesan'));
+      }
+    });
+  });
+
+  function bukaPilihJenis() {
+    renderKartuJenis($('#mj-pilihan'), mintaGantiJenis);
+    $('#modal-pilih-jenis').hidden = false;
+  }
+
+  // ======================================================================
   // Admin: pengaturan toko & pengguna
   // ======================================================================
   let penggunaDiedit = null;
@@ -3136,7 +3258,7 @@
     $('#at-nama').value = t.nama;
     $('#at-alamat').value = t.alamat;
     $('#at-telepon').value = t.telepon;
-    $('#at-mode').value = t.mode;
+    renderKartuJenis($('#at-jenis'), mintaGantiJenis);
     $('#at-pajak').value = t.pajakPersen ? angka(t.pajakPersen) : '';
     $('#at-prefix').value = t.prefixNota;
     $('#at-lebar').value = String(t.lebarStruk);
@@ -3155,7 +3277,7 @@
     if (!Number.isFinite(pajak)) { galatKolom(pesan, $('#at-pajak'), 'Pajak harus berupa angka.'); return; }
     const data = {
       nama: $('#at-nama').value, alamat: $('#at-alamat').value, telepon: $('#at-telepon').value,
-      mode: $('#at-mode').value, pajakPersen: pajak, prefixNota: $('#at-prefix').value,
+      mode: S.toko.mode, pajakPersen: pajak, prefixNota: $('#at-prefix').value,
       lebarStruk: Number($('#at-lebar').value), zonaWaktu: $('#at-zona').value,
       footer: $('#at-footer').value, izinkanStokMinus: $('#at-minus').checked, wajibBukaKasir: $('#at-wajib-shift').checked,
     };
@@ -3309,11 +3431,12 @@
     const baru = !item;
     $('#judul-form-item').textContent = baru ? 'Item baru' : 'Ubah item';
     $('#fi-nama').value = baru ? '' : item.nama;
-    // Mode Retail hanya menawarkan Barang (kecuali item lama yang memang bertipe lain).
-    const tipeBoleh = modeRetail() ? ['Barang'] : ['Barang', 'Bahan', 'Menu'];
+    // Tipe yang ditawarkan mengikuti jenis usaha (kecuali item lama yang memang bertipe lain).
+    const tipeBoleh = fiturToko().tipeBoleh.slice();
     if (!baru && tipeBoleh.indexOf(item.tipe) === -1) tipeBoleh.push(item.tipe);
     $('#fi-tipe').replaceChildren(...tipeBoleh.map((t) => h('option', { value: t, text: t })));
     $('#fi-tipe').value = baru ? (S.toko.mode === 'F&B' ? 'Menu' : 'Barang') : item.tipe;
+    $('#fi-tipe').closest('label').hidden = baru && tipeBoleh.length === 1;
     $('#bagian-riwayat-harga').hidden = baru;
     $('#daftar-riwayat-harga').replaceChildren();
     $('#muat-riwayat-harga').hidden = false;
@@ -3367,7 +3490,8 @@
     if (!baru && S.itemDiedit.tipe !== tipe) $('#fi-tipe-bantu').textContent += ' Mengubah tipe tidak bisa bila item dipakai di resep.';
     perbaruiMargin();
     // Resep bisa diisi langsung saat membuat menu baru; tersimpan bersama item (satu tombol Simpan item).
-    $('#bagian-resep').hidden = !(tipe === 'Menu' && !modeRetail());
+    // Item Menu lama tetap bisa diubah resepnya walau jenis usaha sekarang Toko barang.
+    $('#bagian-resep').hidden = !(tipe === 'Menu' && (fiturToko().resep || !baru));
     renderGolongan();
     if (tipe === 'Menu') renderResep();
   }
@@ -3375,7 +3499,7 @@
   // ---------- Golongan: Makanan / Minuman (Menu) + Keduanya (Bahan) ----------
   function renderGolongan() {
     const tipe = $('#fi-tipe').value;
-    const tampil = (tipe === 'Menu' || tipe === 'Bahan') && !modeRetail();
+    const tampil = (tipe === 'Menu' || tipe === 'Bahan') && (fiturToko().resep || !!S.itemDiedit);
     $('#fi-bagian-golongan').hidden = !tampil;
     if (!tampil) return;
     if (tipe === 'Menu' && S.golonganForm === 'Keduanya') S.golonganForm = '';

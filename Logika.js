@@ -897,6 +897,16 @@ function ringkasKas_(kas) {
 // ---------- Pengaturan & pengguna ----------
 
 const MODE_USAHA = Object.freeze(['Retail', 'F&B', 'Campuran']);
+/**
+ * Aturan fitur per jenis usaha (satu tempat, dipakai server & frontend lewat infoToko_).
+ * Retail = toko barang (hanya tipe Barang untuk item BARU, tanpa resep & bill meja);
+ * F&B & Campuran = semua fitur. Mode tak dikenal dianggap Campuran. Data lama tidak pernah disentuh.
+ */
+function fiturMode_(mode) {
+  if (String(mode) === 'Retail') return { mode: 'Retail', resep: false, bill: false, tipeBoleh: ['Barang'] };
+  return { mode: String(mode) === 'F&B' ? 'F&B' : 'Campuran', resep: true, bill: true, tipeBoleh: ['Barang', 'Bahan', 'Menu'] };
+}
+
 const ZONA_WAKTU_ID = Object.freeze(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']);
 
 /** Input form pengaturan (camelCase) -> {KUNCI: nilai} siap simpan. */

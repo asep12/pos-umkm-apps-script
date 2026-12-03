@@ -439,6 +439,23 @@ function daftarKasusTes_() {
       samaDengan_(kodeDariIdItem_('ITM-0057'), ean13_('200000000057'));
       samaDengan_(kodeDariIdItem_('X-1'), '');
     },
+    'fiturMode_: aturan per jenis usaha': function () {
+      samaDengan_(fiturMode_('Retail'), { mode: 'Retail', resep: false, bill: false, tipeBoleh: ['Barang'] });
+      samaDengan_(fiturMode_('F&B').tipeBoleh, ['Barang', 'Bahan', 'Menu']);
+      samaDengan_([fiturMode_('F&B').resep, fiturMode_('F&B').bill], [true, true]);
+      samaDengan_(fiturMode_('Campuran').mode, 'Campuran');
+      samaDengan_(fiturMode_('ngawur'), fiturMode_('Campuran'));
+      samaDengan_(fiturMode_(undefined).resep, true);
+    },
+    'katalogContoh_: isi menurut jenis usaha': function () {
+      const retail = katalogContoh_('Retail');
+      samaDengan_(retail.item.every(function (c) { return c[1] === 'Barang'; }) && retail.resep.length === 0, true);
+      samaDengan_(retail.item.some(function (c) { return c[0] === 'Kaos Polos Katun'; }), true);
+      const fnb = katalogContoh_('F&B');
+      samaDengan_(fnb.item.some(function (c) { return c[1] === 'Menu'; }) && fnb.item.some(function (c) { return c[1] === 'Bahan'; }), true);
+      samaDengan_(fnb.item.some(function (c) { return c[0] === 'Kaos Polos Katun'; }), false);
+      samaDengan_(katalogContoh_().item.length, katalogContoh_('Campuran').item.length);
+    },
     'format teks angka Indonesia': function () {
       samaDengan_(formatRupiahTeks_(1234567), 'Rp 1.234.567');
       samaDengan_(formatAngkaTeks_(1.5), '1,5');
