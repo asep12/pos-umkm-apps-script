@@ -57,9 +57,9 @@
 - `MODE_USAHA`: `Retail` = **Toko barang**, `F&B` = Kafe, `Campuran`. Retail hanya membatasi pembuatan item **baru** (tipe Barang saja); data lama tidak disentuh.
 - Saldo awal = uang yang sudah ada di dompet pada `TANGGAL_MULAI_KEUANGAN`; transaksi & kas sebelum tanggal itu tidak dihitung di laporan keuangan.
 
-**Kas*** (append-only, kecuali `Status`/`Keterangan` saat batal) — `ID, Tanggal, Jenis, Kategori, Jumlah, Keterangan, User, Shift, Dompet, Status, Ref`
+**Kas*** (append-only, kecuali `Status`/`Keterangan` saat batal) — `ID, Tanggal, Jenis, Kategori, Jumlah, Keterangan, User, Shift, Dompet, Status, Ref, Karyawan`
 - `ID` `KAS-YYMMDD-NNNN`. `Jenis` Masuk/Keluar. `Jumlah` selalu positif. `Shift` kosong = kas toko (dicatat Admin tanpa shift, atau kas Bank/bertanggal mundur).
-- `Dompet`, `Status`, `Ref` opsional (`SKEMA_OPSIONAL`, migrasi otomatis saat pertama ditulis): `Dompet` `Tunai`/`Bank` (kosong = Tunai); `Status` kosong = aktif, `Batal` = dibatalkan (baris tidak dihapus, alasan ditambahkan ke Keterangan); `Ref` = ID baris pasangan pada pindah uang (kedua baris berbagi `Ref` = ID baris Keluar).
+- `Dompet`, `Status`, `Ref`, `Karyawan` opsional (`SKEMA_OPSIONAL`, migrasi otomatis saat pertama ditulis): `Dompet` `Tunai`/`Bank` (kosong = Tunai) atau `Potong gaji` (kasbon dikembalikan lewat potong gaji: tanpa uang bergerak, tidak menggeser dompet/laci); `Karyawan` = ID karyawan untuk kasbon & bayar gaji; `Status` kosong = aktif, `Batal` = dibatalkan (baris tidak dihapus, alasan ditambahkan ke Keterangan); `Ref` = ID baris pasangan pada pindah uang (kedua baris berbagi `Ref` = ID baris Keluar); pada pembayaran gaji per periode `Ref` = `<ID baris pertama>@dari..sampai` (dua baris pasangan; periode dipakai `rekapGaji_` agar pembayaran dibebankan ke periodenya walau uangnya keluar sesudah periode berakhir).
 - `Tanggal` boleh mundur (hanya Admin, maks 400 hari) → urutan baris tidak lagi kronologis; Kas dibaca penuh, bukan `telusuriMundur_`.
 - Kategori dikelompokkan (`DAFTAR_KATEGORI_KAS`, Logika.js); pengguna memilih kategori, pembukuan memakai `kelompok`:
 
@@ -72,10 +72,20 @@
 | Tambahan modal | Masuk | MODAL | pendanaan |
 | Pendapatan lain, Lainnya | Masuk | PENDAPATAN | tambah laba & kas |
 | Pindah uang (kategori sistem, hanya lewat `pindahUang`) | Masuk+Keluar | PINDAH | geser saldo antar dompet |
+| Bayar gaji karyawan (sistem, `KATEGORI_KAS_KARYAWAN`, lewat `bayarGaji`/`bayarGajiPeriode`) | Keluar | GAJI_BAYAR | arus kas operasi, **bukan biaya** (biaya sudah dari absen) |
+| Kasbon karyawan (sistem, `kasbon`) | Keluar | KASBON | arus kas operasi, bukan biaya; piutang karyawan |
+| Kasbon dikembalikan (sistem, `kasbonKembali`/`bayarGajiPeriode`) | Masuk | KASBON_KEMBALI | arus kas operasi, bukan pendapatan; Dompet `Potong gaji` = tanpa kas |
 
 - Nama lama tetap terbaca & diterima (`KATEGORI_KAS_LAMA`): `Belanja stok` → STOK, `Gaji` → BEBAN, `Setoran ke pemilik` → PRIVE. Nama tak dikenal: Keluar = BEBAN, Masuk = PENDAPATAN. `Operasional` dan `Lainnya` tidak berubah.
 - Biaya usaha (`ringkas.biaya`, mengurangi laba bersih) = Keluar kelompok BEBAN. Entri Batal & PINDAH tidak pernah dihitung di ringkasan.
 - Rekap laci shift hanya menghitung kas dompet Tunai, bukan Batal, dan `Shift` = ID shift itu (kas & pindah dompet Bank tidak ikut).
+
+**Karyawan*** (mutable, dibuat Setup Awal / saat pertama ditulis) — `ID, Nama, Username, Tarif S1, Tarif S2, Tarif Lembur, Urutan, Aktif`
+- `ID` `KRY-001`… (maks+1, tidak dipakai ulang selama ada yang lebih besar). `Username` opsional = tautan ke akun Pengguna (satu akun hanya untuk satu karyawan) untuk mengisi absen dari shift kasir. Tarif bulat ≥ 0 (S1, S2 = per sesi, Lembur = per jam). `Aktif` Ya/Tidak. Nama unik (tak peka huruf besar). Karyawan yang sudah punya absen/kas tidak dihapus, hanya dinonaktifkan.
+
+**Absen*** (mutable, dibuat Setup Awal / saat pertama ditulis) — `ID, Tanggal, Karyawan, S1, S2, Lembur, Nominal, Keterangan, Dibuat, Diubah`
+- Satu baris per (`Tanggal`, `Karyawan`); `ID` = `ABS-yyyymmdd-<ID karyawan>`. `Tanggal` teks `YYYY-MM-DD` (`amanSel_`). `S1`/`S2` 0/1, `Lembur` jam 0–24 (2 desimal). `Nominal` = S1×tarif S1 + S2×tarif S2 + lembur×tarif lembur, dihitung server saat disimpan dan **disimpan** (tarif berubah tidak mengubah absen lama; simpan ulang tanpa perubahan jam mempertahankan nominal). Baris dengan semua nol dihapus (sheet ditulis ulang & dipadatkan di dalam kunci).
+- Pembukuan: absen = **biaya gaji pada tanggal kerjanya** (akrual, tidak memengaruhi kas). Pembayaran gaji (Kas GAJI_BAYAR) hanya kas keluar. Utang gaji = Σ nominal absen − Σ (bayar gaji + kasbon kembali lewat potong gaji); piutang kasbon = Σ KASBON − Σ KASBON_KEMBALI (semua cara). Keduanya dihitung `ringkasanGaji_` (Logika.js) dan tampil di `laporanKeuangan.ringkasan` (bahan neraca).
 
 **Cocokkan*** (mutable, upsert per `Tanggal`+`Metode`) — `Tanggal, Metode, Penjualan, Diterima, Potongan, User, Dicatat`
 - Uang QRIS/Transfer yang benar-benar masuk per hari × metode. `Tanggal` teks `YYYY-MM-DD` (disimpan lewat `amanSel_`), `Metode` QRIS/Transfer, `Penjualan` = total nota non-Batal saat dicocokkan, `Potongan` = Penjualan − Diterima (MDR/biaya admin). Sheet dibuat Setup Awal (toko lama: tanpa sheet = belum ada yang dicocokkan).
@@ -110,6 +120,7 @@ Penjualan Non Tunai, Kas Masuk, Kas Keluar, Kas Seharusnya, Kas Fisik, Selisih, 
 ```
 Item 1 ─── n Resep (sebagai menu)      Transaksi 1 ─── n Detail (No Nota)     Shift 1 ─── n Kas (Shift = ID)
 Kas pindah uang: 2 baris ber-Ref sama     Cocokkan (Tanggal+Metode) ←→ Transaksi non-Tunai per hari
+Karyawan 1 ─── n Absen (Karyawan = ID)     Karyawan 1 ─── n Kas (Karyawan = ID: kasbon, bayar gaji)     Karyawan.Username ─── Pengguna.Username / Shift.Kasir
 Item 1 ─── n Resep (sebagai bahan)     Item 1 ─── n Detail / Stok_Log / Harga_Log (ID Item)
 Pengguna.Username ─── Transaksi.Kasir, Stok_Log.Kasir/User, Harga_Log.User
 ```
@@ -126,7 +137,7 @@ Sheets tidak punya foreign key: integritas dijaga di server (validasi ID & tipe 
 - Setup Awal **idempotent**: membuat sheet yang belum ada, menambah header yang hilang **di ujung kanan**, menambah kunci Pengaturan yang belum ada, menulis `VERSI`.
 - Karena pemetaan berbasis nama header, menambah kolom tidak merusak data lama. **Jangan** mengganti nama/menghapus kolom tanpa langkah migrasi tertulis.
 - Update ke banyak toko: `clasp push` lalu jalankan Setup Awal di tiap toko. Sejak v1.10 pemilik juga menjalankan POS › Izinkan & tes backup **sebelum** memperbarui deployment (lihat `SECURITY.md` §9).
-- Kolom opsional (`Resep.Porsi`, `Item.Golongan`, `Kas.Dompet/Status/Ref`) ditambahkan otomatis saat pertama ditulis walau Setup Awal belum dijalankan; sheet `Cocokkan` dibuat Setup Awal / saat pertama dicocokkan (`pastikanSheet_`).
+- Kolom opsional (`Resep.Porsi`, `Item.Golongan`, `Kas.Dompet/Status/Ref/Karyawan`) ditambahkan otomatis saat pertama ditulis walau Setup Awal belum dijalankan; sheet `Cocokkan`, `Karyawan`, `Absen` dibuat Setup Awal / saat pertama ditulis (`pastikanSheet_`); pembacaan tanpa sheet = data kosong.
 
 ## 7. Kapasitas & Keamanan Data
 - Batas Spreadsheet 10 juta sel. Perkiraan: 100 transaksi/hari × 3 item → Detail ±110 rb baris/tahun (±770 rb sel) — aman beberapa tahun.

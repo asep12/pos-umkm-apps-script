@@ -844,8 +844,20 @@ const KATEGORI_KAS_LAMA = Object.freeze([
 ]);
 // Kategori pasangan "Pindah uang" dibuat sistem lewat pindahUang; tidak bisa dipilih di catatKas.
 const KATEGORI_PINDAH_UANG = 'Pindah uang';
-const KELOMPOK_KAS = Object.freeze(['BEBAN', 'STOK', 'ASET', 'PRIVE', 'MODAL', 'PENDAPATAN', 'PINDAH']);
+// Kelompok sistem karyawan (tidak muncul di pilihan kategori biasa; ditulis lewat API Karyawan.js):
+//  GAJI_BAYAR = bayar gaji (kas keluar, BUKAN biaya: biayanya sudah dari absen); KASBON = pinjaman ke karyawan (kas keluar, piutang);
+//  KASBON_KEMBALI = kasbon dikembalikan (kas masuk, BUKAN pendapatan). Bila Dompet = 'Potong gaji' tidak ada uang yang bergerak.
+const KELOMPOK_KAS = Object.freeze(['BEBAN', 'STOK', 'ASET', 'PRIVE', 'MODAL', 'PENDAPATAN', 'PINDAH', 'GAJI_BAYAR', 'KASBON', 'KASBON_KEMBALI']);
+const KAT_BAYAR_GAJI = 'Bayar gaji karyawan';
+const KAT_KASBON = 'Kasbon karyawan';
+const KAT_KASBON_KEMBALI = 'Kasbon dikembalikan';
+const KATEGORI_KAS_KARYAWAN = Object.freeze([
+  { nama: 'Bayar gaji karyawan', jenis: 'Keluar', kelompok: 'GAJI_BAYAR' },
+  { nama: 'Kasbon karyawan', jenis: 'Keluar', kelompok: 'KASBON' },
+  { nama: 'Kasbon dikembalikan', jenis: 'Masuk', kelompok: 'KASBON_KEMBALI' },
+]);
 const DOMPET = Object.freeze(['Tunai', 'Bank']);
+const DOMPET_POTONG = 'Potong gaji';
 const MAKS_HARI_MUNDUR_KAS = 400;
 
 /** Daftar kategori yang boleh dipilih pengguna (tanpa PINDAH): [{nama, jenis, kelompok}]. */
@@ -863,7 +875,7 @@ function kategoriKasPerJenis_() {
 /** Semua nama kategori yang mungkin tersimpan di sheet (baru, lama, pindah uang), unik — untuk dropdown sheet. */
 function namaKategoriKasSemua_() {
   const nama = [];
-  DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA).forEach(function (k) { if (nama.indexOf(k.nama) === -1) nama.push(k.nama); });
+  DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA, KATEGORI_KAS_KARYAWAN).forEach(function (k) { if (nama.indexOf(k.nama) === -1) nama.push(k.nama); });
   nama.push(KATEGORI_PINDAH_UANG);
   return nama;
 }
@@ -871,7 +883,7 @@ function namaKategoriKasSemua_() {
 /** Kelompok sebuah kategori; nama tak dikenal: Keluar = BEBAN, Masuk = PENDAPATAN (aman bagi data lama). */
 function kelompokKas_(jenis, kategori) {
   if (kategori === KATEGORI_PINDAH_UANG) return 'PINDAH';
-  const semua = DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA);
+  const semua = DAFTAR_KATEGORI_KAS.concat(KATEGORI_KAS_LAMA, KATEGORI_KAS_KARYAWAN);
   for (let i = 0; i < semua.length; i++) {
     if (semua[i].jenis === jenis && semua[i].nama === kategori) return semua[i].kelompok;
   }
@@ -991,7 +1003,7 @@ function ringkasKas_(kas) {
   const peta = {};
   kas.forEach(function (k) {
     const kelompok = k.kelompok || kelompokKas_(k.jenis, k.kategori);
-    if (k.status === 'Batal' || kelompok === 'PINDAH') return;
+    if (k.status === 'Batal' || kelompok === 'PINDAH' || k.dompet === DOMPET_POTONG) return; // potong gaji: tanpa uang bergerak
     if (k.jenis === 'Masuk') r.masuk += k.jumlah;
     else r.keluar += k.jumlah;
     if (k.jenis === 'Keluar' && kelompok === 'BEBAN') r.biaya += k.jumlah;
@@ -1099,8 +1111,9 @@ function formatRupiahTeks_(n) {
 
 /**
  * Daftar "Perlu tindakan" untuk Beranda: hanya hal yang menuntut tindakan pemilik, urut paling mendesak dulu.
- * d = { hariIni:'yyyy-MM-dd', menipis:[{stok}], shift:[{nama, hariBuka, buka}], bill:[{hari}], cocokkan:jumlah baris belum dicocokkan }
- * → [{ jenis, tingkat:'bahaya'|'peringatan'|'info', judul, ket, tujuan:'stok'|'kas'|'bill'|'cocokkan' }]
+ * d = { hariIni:'yyyy-MM-dd', menipis:[{stok}], shift:[{nama, hariBuka, buka}], bill:[{hari}], cocokkan:jumlah baris belum dicocokkan,
+ *       gajiBelum:Rp gaji dari absen yang belum dibayar }
+ * → [{ jenis, tingkat:'bahaya'|'peringatan'|'info', judul, ket, tujuan:'stok'|'kas'|'bill'|'cocokkan'|'karyawan' }]
  * Shift yang dibuka hari ini dianggap normal (sedang berjualan), jadi tidak dimunculkan.
  */
 function susunPerhatian_(d) {
@@ -1130,6 +1143,11 @@ function susunPerhatian_(d) {
   if (cocokkan) {
     hasil.push({ jenis: 'cocokkan', tingkat: 'info', judul: cocokkan + ' penjualan QRIS/transfer belum dicocokkan',
       ket: 'Isi uang yang benar-benar masuk agar laba bersih akurat.', tujuan: 'cocokkan' });
+  }
+  const gajiBelum = bulatUang_(d.gajiBelum);
+  if (gajiBelum > 0) {
+    hasil.push({ jenis: 'gaji', tingkat: 'info', judul: 'Gaji belum dibayar ' + formatRupiahTeks_(gajiBelum),
+      ket: 'Gaji dari absen karyawan yang belum dibayarkan.', tujuan: 'karyawan' });
   }
   const urutan = { bahaya: 0, peringatan: 1, info: 2 };
   return hasil.sort(function (a, b) { return urutan[a.tingkat] - urutan[b.tingkat]; });
@@ -1318,10 +1336,13 @@ function labelBulanId_(ym) {
  *   trx:[{noNota,hari,metode,status,subtotal,diskon,pajak,total}]  — termasuk riwayat sebelum `dari` (untuk kas awal),
  *   detail:[{noNota,qty,hpp}]                                      — cukup untuk nota dalam periode,
  *   kas:[{id,tanggal:'yyyy-MM-dd HH:mm',jenis,kategori,jumlah,keterangan,user,dompet,status,kelompok?}],
- *   cocokkan:[{tanggal,metode,penjualan,diterima}] }
+ *   cocokkan:[{tanggal,metode,penjualan,diterima}],
+ *   absen:[{tanggal:'yyyy-MM-dd',karyawan,nominal}] (opsional; s/d `sampai`, untuk gaji akrual & gajiBelumDibayar) }
  * Aturan: penjualan Tunai → dompet Tunai; QRIS/Transfer → dompet Bank (bruto), potongan MDR (hasil Cocokkan) mengurangi Bank
  * dan menjadi beban. Penjualan bersih = subtotal − diskon (tanpa pajak; pajak dipungut ditampilkan terpisah). Belanja stok
  * mengurangi kas, bukan laba. Pindah uang hanya menggeser saldo antar dompet. Kas Batal & nota Batal diabaikan.
+ * Karyawan: absen = biaya gaji pada tanggal kerjanya (akrual, tanpa kas); bayar gaji / kasbon / kasbon kembali TUNAI adalah arus kas
+ * OPERASI yang bukan biaya & bukan pendapatan; kasbon kembali lewat potong gaji (Dompet 'Potong gaji') tidak menggerakkan kas.
  */
 function hitungLaporanKeuangan_(data, dari, sampai) {
   const mulai = data.mulai || '';
@@ -1347,6 +1368,7 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   };
   // Mutasi dompet: sebelum `dari` menambah saldo awal periode, di dalam periode menjadi masuk/keluar.
   const mutasi = function (hari, id, masuk, keluar) {
+    if (id === DOMPET_POTONG) return; // potong gaji: tidak ada uang bergerak
     if (!dipakai(hari) || hari > sampai) return;
     const d = dompet[id] || dompet.Tunai;
     if (hari < dari) d.awal += masuk - keluar;
@@ -1407,7 +1429,8 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   // --- Kas ---
   const pendapatan = {};
   const bebanKat = {};
-  const aliran = { STOK: {}, ASET: {}, PRIVE: {}, MODAL: {} };
+  const aliran = { STOK: {}, ASET: {}, PRIVE: {}, MODAL: {}, GAJI_BAYAR: {}, KASBON: {}, KASBON_KEMBALI: {} };
+  const labelKaryawan = { GAJI_BAYAR: 'Pembayaran gaji karyawan', KASBON: 'Kasbon karyawan', KASBON_KEMBALI: 'Pengembalian kasbon' };
   let kasMasukEntri = 0;
   let kasKeluarEntri = 0;
   const labelKat = function (e) { return e.jenis === 'Masuk' && e.kategori === 'Lainnya' ? 'Pemasukan lainnya' : e.kategori; };
@@ -1420,7 +1443,7 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
     if (hari >= dari) kasPeriode.push(e);
     if (e.status === 'Batal' || !dalamPeriode(hari)) return;
     const kelompok = e.kelompok || kelompokKas_(e.jenis, e.kategori);
-    if (kelompok === 'PINDAH') return;
+    if (kelompok === 'PINDAH' || e.dompet === DOMPET_POTONG) return;
     const masuk = e.jenis === 'Masuk';
     const bertanda = masuk ? e.jumlah : -e.jumlah;
     const b = diBucket(hari);
@@ -1437,10 +1460,26 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
     } else if (kelompok === 'BEBAN') {
       tambah(bebanKat, labelKat(e), -bertanda);
       b.beban -= bertanda;
+    } else if (labelKaryawan[kelompok]) {
+      tambah(aliran[kelompok], labelKaryawan[kelompok], bertanda);
     } else if (aliran[kelompok]) {
       tambah(aliran[kelompok], labelKat(e), bertanda);
     }
   });
+
+  // --- Gaji dari absen (akrual): biaya pada tanggal kerja, tanpa kas ---
+  const absen = (data.absen || []).filter(function (a) {
+    const hari = String(a.tanggal).slice(0, 10);
+    return dipakai(hari) && hari <= sampai;
+  });
+  let gajiAbsen = 0;
+  absen.forEach(function (a) {
+    const hari = String(a.tanggal).slice(0, 10);
+    if (hari < dari) return;
+    gajiAbsen += a.nominal;
+    diBucket(hari).beban += a.nominal;
+  });
+  const posisiGaji = ringkasanGaji_(absen, data.kas, sampai, mulai);
 
   const daftarNilai = function (peta) {
     return Object.keys(peta).map(function (k) { return { nama: k, nilai: bulatUang_(peta[k]) }; })
@@ -1449,9 +1488,12 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   };
   const pendapatanLain = daftarNilai(pendapatan);
   const totalPendapatanLain = pendapatanLain.reduce(function (s, x) { return s + x.nilai; }, 0);
-  const beban = daftarNilai(bebanKat).map(function (x) {
+  const denganPersen = function (x) {
     return { nama: x.nama, nilai: x.nilai, persen: penjualanBersih > 0 ? Math.round((x.nilai / penjualanBersih) * 1000) / 10 : 0 };
-  });
+  };
+  const bebanKas = daftarNilai(bebanKat).map(denganPersen); // beban yang dibayar kas (masuk arus kas)
+  const beban = bebanKas.concat(gajiAbsen ? [denganPersen({ nama: 'Gaji karyawan (dari absen)', nilai: bulatUang_(gajiAbsen) })] : [])
+    .sort(function (a, b) { return Math.abs(b.nilai) - Math.abs(a.nilai); });
   const totalBeban = beban.reduce(function (s, x) { return s + x.nilai; }, 0) + potonganMdr;
   const labaKotor = penjualanBersih - hpp;
   const labaBersih = labaKotor + totalPendapatanLain - totalBeban;
@@ -1464,7 +1506,10 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   ].concat(
     pendapatanLain.map(function (x) { return { label: x.nama, nilai: x.nilai }; }),
     garis(aliran.STOK),
-    beban.map(function (x) { return { label: x.nama, nilai: -x.nilai }; })
+    bebanKas.map(function (x) { return { label: x.nama, nilai: -x.nilai }; }),
+    garis(aliran.GAJI_BAYAR),
+    garis(aliran.KASBON),
+    garis(aliran.KASBON_KEMBALI)
   );
   const jumlahkan = function (baris) { return baris.reduce(function (s, x) { return s + x.nilai; }, 0); };
   const kegiatan = [
@@ -1494,6 +1539,8 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
     'Pajak yang dipungut bukan pendapatan: penjualan bersih tidak memuat pajak, sedangkan uang masuk (kas) sudah memuatnya.',
     'Pindah uang antar dompet hanya menggeser saldo; total kas tidak berubah.',
   ];
+  if (gajiAbsen) catatan.push('Gaji karyawan dihitung dari absen pada tanggal kerjanya (belum tentu sudah dibayar). Pembayaran gaji hanya mengurangi kas, bukan menambah biaya lagi.');
+  if (posisiGaji.kasbonBeredar) catatan.push('Kasbon karyawan yang belum dikembalikan ' + formatRupiahTeks_(posisiGaji.kasbonBeredar) + ' bukan biaya; ini piutang ke karyawan.');
   if (belumCocok) catatan.push(belumCocok + ' penjualan QRIS/Transfer belum dicocokkan (atau berubah); potongan dianggap Rp 0 sampai dicocokkan.');
   if (mulai && dari < mulai) catatan.push('Data sebelum ' + mulai + ' tidak dihitung (tanggal mulai pembukuan).');
 
@@ -1504,11 +1551,12 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
       penjualanBersih: penjualanBersih, labaKotor: labaKotor, totalBeban: totalBeban, labaBersih: labaBersih,
       kasMasuk: jual.tunai + jual.bank - potonganMdr + kasMasukEntri, kasKeluar: kasKeluarEntri,
       saldoKasAkhir: dompetList[0].akhir + dompetList[1].akhir, belumCocok: belumCocok,
+      gajiBelumDibayar: posisiGaji.gajiBelumDibayar, kasbonBeredar: posisiGaji.kasbonBeredar,
     },
     labaRugi: {
       penjualanKotor: jual.kotor, diskon: jual.diskon, penjualanBersih: penjualanBersih, pajak: jual.pajak, hpp: hpp, labaKotor: labaKotor,
       pendapatanLain: pendapatanLain, totalPendapatanLain: totalPendapatanLain, beban: beban, potonganMdr: potonganMdr,
-      totalBeban: totalBeban, labaBersih: labaBersih,
+      totalBeban: totalBeban, labaBersih: labaBersih, gajiAbsen: bulatUang_(gajiAbsen),
     },
     arusKas: { kasAwal: kasAwal, kegiatan: kegiatan, kenaikan: kenaikan, kasAkhir: kasAwal + kenaikan },
     dompet: dompetList,
@@ -1523,4 +1571,278 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
     pengeluaran: pengeluaran,
     catatan: catatan,
   };
+}
+
+// ---------- Karyawan, absen & gaji ----------
+
+const MAKS_BARIS_ABSEN = 200;
+const MAKS_LEMBUR_JAM = 24;
+const MAKS_TARIF_KARYAWAN = 100000000;
+const BATAS_JAM_S1 = 14; // shift dibuka sebelum jam ini = S1, selain itu S2
+const BATAS_JAM_S2_TUTUP = 18; // shift pagi yang baru ditutup sesudah jam ini juga mencakup S2
+
+/** Validasi data karyawan dari form. id kosong = karyawan baru. urutan kosong = otomatis (null). */
+function normalisasiKaryawan_(input) {
+  if (!input || typeof input !== 'object') throw galat_('VALIDASI', 'Data karyawan tidak valid.');
+  const tarif = function (v, nama) { return bulatUang_(angkaBersih_(v, nama, { min: 0, maks: MAKS_TARIF_KARYAWAN, bawaan: 0 })); };
+  const kosongUrutan = input.urutan === undefined || input.urutan === null || input.urutan === '';
+  return {
+    id: teksBersih_(input.id, 20, 'ID karyawan'),
+    nama: teksBersih_(input.nama, 60, 'Nama karyawan', true),
+    username: teksBersih_(input.username, 30, 'Akun pengguna').toLowerCase(),
+    tarifS1: tarif(input.tarifS1, 'Tarif S1'),
+    tarifS2: tarif(input.tarifS2, 'Tarif S2'),
+    tarifLembur: tarif(input.tarifLembur, 'Tarif lembur per jam'),
+    urutan: kosongUrutan ? null : Math.floor(angkaBersih_(input.urutan, 'Urutan', { min: 0, maks: 9999 })),
+    aktif: !(input.aktif === false || input.aktif === 'Tidak'),
+  };
+}
+
+/** ID berikutnya KRY-001, KRY-002, ... dari daftar ID yang ada. */
+function idKaryawanBerikut_(daftarId) {
+  let maks = 0;
+  daftarId.forEach(function (id) {
+    const m = /^KRY-(\d+)$/.exec(String(id));
+    if (m) maks = Math.max(maks, Number(m[1]));
+  });
+  return 'KRY-' + String(maks + 1).padStart(3, '0');
+}
+
+/** Tanggal absen: kosong = hari ini; tidak boleh di masa depan; maksimal 400 hari ke belakang. */
+function normalisasiTanggalAbsen_(v, hariIni) {
+  if (v === undefined || v === null || v === '') return hariIni;
+  const t = String(v);
+  if (!validTanggal_(t)) throw galat_('VALIDASI', 'Format tanggal harus YYYY-MM-DD.');
+  if (t > hariIni) throw galat_('VALIDASI', 'Tanggal absen tidak boleh di masa depan.');
+  if (t < geserHari_(hariIni, -MAKS_HARI_MUNDUR_KAS)) throw galat_('VALIDASI', 'Tanggal absen maksimal ' + MAKS_HARI_MUNDUR_KAS + ' hari ke belakang.');
+  return t;
+}
+
+function bitAbsen_(v, nama) {
+  if (v === true || v === 1 || v === '1') return 1;
+  if (v === false || v === 0 || v === '0' || v === '' || v === null || v === undefined) return 0;
+  throw galat_('VALIDASI', nama + ' harus 0 (tidak masuk) atau 1 (masuk).');
+}
+
+/** Gaji sehari = S1 × tarif S1 + S2 × tarif S2 + jam lembur × tarif lembur, dibulatkan ke rupiah. */
+function hitungNominalAbsen_(a, tarif) {
+  return bulatUang_(a.s1 * tarif.tarifS1 + a.s2 * tarif.tarifS2 + a.lembur * tarif.tarifLembur);
+}
+
+/**
+ * Validasi simpanAbsen: (tanggal, [{karyawan, s1, s2, lembur, keterangan}]) → {tanggal, baris}.
+ * Semua baris divalidasi sebelum ada yang ditulis.
+ */
+function normalisasiAbsenHarian_(tanggal, daftar, hariIni) {
+  const t = normalisasiTanggalAbsen_(tanggal, hariIni);
+  if (!Array.isArray(daftar) || !daftar.length) throw galat_('VALIDASI', 'Tidak ada data absen yang disimpan.');
+  if (daftar.length > MAKS_BARIS_ABSEN) throw galat_('VALIDASI', 'Maksimal ' + MAKS_BARIS_ABSEN + ' karyawan sekali simpan.');
+  const sudah = {};
+  const baris = daftar.map(function (b, i) {
+    const no = 'Baris ' + (i + 1) + ': ';
+    if (!b || typeof b !== 'object') throw galat_('VALIDASI', no + 'data tidak valid.');
+    const karyawan = String(b.karyawan || '').trim();
+    if (!karyawan) throw galat_('VALIDASI', no + 'karyawan wajib diisi.');
+    if (sudah[karyawan]) throw galat_('VALIDASI', no + 'karyawan ' + karyawan + ' muncul dua kali.');
+    sudah[karyawan] = true;
+    try {
+      const lembur = Math.round(angkaBersih_(b.lembur, 'Lembur', { min: 0, maks: MAKS_LEMBUR_JAM, bawaan: 0 }) * 100) / 100;
+      return {
+        karyawan: karyawan, s1: bitAbsen_(b.s1, 'S1'), s2: bitAbsen_(b.s2, 'S2'), lembur: lembur,
+        keterangan: teksBersih_(b.keterangan, 200, 'Keterangan'),
+      };
+    } catch (e) {
+      if (e.bisnis) throw galat_(e.kode, no + e.message);
+      throw e;
+    }
+  });
+  return { tanggal: t, baris: baris };
+}
+
+function menitDariJam_(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/**
+ * Usulan absen dari shift kasir pada satu hari: {username: {s1, s2}}.
+ * daftar = [{kasir, hariBuka, jamBuka:'HH:mm', hariTutup:'yyyy-MM-dd'|'', jamTutup:'HH:mm'|''}].
+ * Aturan: dibuka sebelum 14:00 → S1, selain itu S2. Shift pagi yang ditutup sesudah 18:00 (atau lewat tengah malam) meliputi
+ * dua sesi, jadi S2 ikut tercentang. Shift yang masih terbuka hanya dinilai dari jam bukanya. Beberapa shift satu orang digabung.
+ */
+function usulanAbsenDariShift_(daftar) {
+  const hasil = {};
+  (daftar || []).forEach(function (s) {
+    const buka = menitDariJam_(s.jamBuka);
+    if (buka === null || !s.kasir) return;
+    const u = hasil[s.kasir] || (hasil[s.kasir] = { s1: 0, s2: 0 });
+    if (buka < BATAS_JAM_S1 * 60) {
+      u.s1 = 1;
+      const tutup = menitDariJam_(s.jamTutup);
+      if (tutup !== null && ((s.hariTutup && s.hariTutup > s.hariBuka) || tutup >= BATAS_JAM_S2_TUTUP * 60)) u.s2 = 1;
+    } else {
+      u.s2 = 1;
+    }
+  });
+  return hasil;
+}
+
+/** Tanggal pembayaran gaji yang dibebankan: akhir periode dari Ref 'ID@dari..sampai', selain itu tanggal kas. */
+function tanggalAtribusiGaji_(e) {
+  const m = /@(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(String(e.ref || ''));
+  return m ? m[2] : String(e.tanggal).slice(0, 10);
+}
+
+/** Entri kas yang melunasi gaji (bayar gaji, atau kasbon dikembalikan lewat potong gaji). */
+function pelunasanGaji_(e, kelompok) {
+  return kelompok === 'GAJI_BAYAR' || (kelompok === 'KASBON_KEMBALI' && e.dompet === DOMPET_POTONG);
+}
+
+/**
+ * Rekap gaji per karyawan untuk dari..sampai.
+ * data: { karyawan:[{id,nama,aktif,urutan}], absen:[{tanggal,karyawan,s1,s2,lembur,nominal}],
+ *         kas:[{tanggal,jenis,kategori,kelompok?,jumlah,dompet,status,karyawan,ref}] }.
+ *  gaji = Σ nominal absen periode; sudahDibayar = Σ bayar gaji + kasbon kembali cara GAJI yang dibebankan ke periode ini (tanggal kas,
+ *  atau akhir periode bila dibayar lewat bayarGajiPeriode); kasbon = saldo kasbon s/d `sampai` (semua cara);
+ *  sisaGaji = gaji − sudahDibayar; potongKasbon = max(0, min(kasbon, saldo kasbon saat ini, sisaGaji)); dibayarBersih = sisaGaji − potongKasbon.
+ * Karyawan nonaktif hanya tampil bila ada angka.
+ */
+function rekapGaji_(data, dari, sampai) {
+  const peta = {};
+  const baris = function (id) {
+    if (!peta[id]) peta[id] = { karyawan: id, nama: id, aktif: true, urutan: 9999, s1: 0, s2: 0, lembur: 0, gaji: 0, sudahDibayar: 0, kasbon: 0, kasbonKini: 0 };
+    return peta[id];
+  };
+  (data.karyawan || []).forEach(function (k) {
+    const b = baris(k.id);
+    b.nama = k.nama;
+    b.aktif = k.aktif !== false;
+    b.urutan = k.urutan || 0;
+  });
+  (data.absen || []).forEach(function (a) {
+    const hari = String(a.tanggal).slice(0, 10);
+    if (hari < dari || hari > sampai) return;
+    const b = baris(a.karyawan);
+    b.s1 += a.s1;
+    b.s2 += a.s2;
+    b.lembur += a.lembur;
+    b.gaji += a.nominal;
+  });
+  (data.kas || []).forEach(function (e) {
+    if (!e.karyawan || e.status === 'Batal') return;
+    const kelompok = e.kelompok || kelompokKas_(e.jenis, e.kategori);
+    const b = baris(e.karyawan);
+    if (pelunasanGaji_(e, kelompok)) {
+      const t = tanggalAtribusiGaji_(e);
+      if (t >= dari && t <= sampai) b.sudahDibayar += e.jumlah;
+    }
+    if (kelompok === 'KASBON' || kelompok === 'KASBON_KEMBALI') {
+      const nilai = kelompok === 'KASBON' ? e.jumlah : -e.jumlah;
+      b.kasbonKini += nilai;
+      if (String(e.tanggal).slice(0, 10) <= sampai) b.kasbon += nilai;
+    }
+  });
+  const kolomJumlah = ['s1', 's2', 'lembur', 'gaji', 'sudahDibayar', 'kasbon', 'sisaGaji', 'potongKasbon', 'dibayarBersih'];
+  const total = {};
+  kolomJumlah.forEach(function (k) { total[k] = 0; });
+  const hasil = [];
+  Object.keys(peta).forEach(function (id) {
+    const b = peta[id];
+    b.lembur = Math.round(b.lembur * 100) / 100;
+    b.sisaGaji = b.gaji - b.sudahDibayar;
+    b.potongKasbon = Math.max(0, Math.min(b.kasbon, b.kasbonKini, b.sisaGaji));
+    b.dibayarBersih = b.sisaGaji - b.potongKasbon;
+    if (!b.aktif && !(b.s1 || b.s2 || b.lembur || b.gaji || b.sudahDibayar || b.kasbon)) return;
+    delete b.kasbonKini;
+    hasil.push(b);
+  });
+  hasil.sort(function (a, b) { return a.urutan !== b.urutan ? a.urutan - b.urutan : a.nama < b.nama ? -1 : a.nama > b.nama ? 1 : 0; });
+  hasil.forEach(function (b) {
+    kolomJumlah.forEach(function (k) { total[k] += b[k]; });
+    delete b.urutan;
+  });
+  total.lembur = Math.round(total.lembur * 100) / 100;
+  return { dari: dari, sampai: sampai, baris: hasil, total: total };
+}
+
+/**
+ * Posisi gaji s/d `sampai` (abaikan data sebelum `mulai` bila diisi):
+ * gajiBelumDibayar = Σ nominal absen − Σ bayar gaji − Σ kasbon kembali cara GAJI (utang gaji ke karyawan);
+ * kasbonBeredar = Σ kasbon − Σ kasbon kembali semua cara (piutang ke karyawan).
+ */
+function ringkasanGaji_(absen, kas, sampai, mulai) {
+  const dipakai = function (h) { return h <= sampai && (!mulai || h >= mulai); };
+  let belum = 0;
+  let kasbon = 0;
+  (absen || []).forEach(function (a) {
+    if (dipakai(String(a.tanggal).slice(0, 10))) belum += a.nominal;
+  });
+  (kas || []).forEach(function (e) {
+    if (e.status === 'Batal' || !dipakai(String(e.tanggal).slice(0, 10))) return;
+    const kelompok = e.kelompok || kelompokKas_(e.jenis, e.kategori);
+    if (pelunasanGaji_(e, kelompok)) belum -= e.jumlah;
+    if (kelompok === 'KASBON') kasbon += e.jumlah;
+    else if (kelompok === 'KASBON_KEMBALI') kasbon -= e.jumlah;
+  });
+  return { gajiBelumDibayar: belum, kasbonBeredar: kasbon };
+}
+
+/** Saldo kasbon per karyawan: {baris:[{karyawan,nama,aktif,diberi,kembali,saldo}], total}. Nonaktif tampil bila ada saldo/riwayat. */
+function ringkasKasbon_(karyawan, kas) {
+  const peta = {};
+  const urut = [];
+  const baris = function (id, nama, aktif) {
+    if (!peta[id]) {
+      peta[id] = { karyawan: id, nama: nama || id, aktif: aktif !== false, diberi: 0, kembali: 0, saldo: 0 };
+      urut.push(peta[id]);
+    }
+    return peta[id];
+  };
+  (karyawan || []).forEach(function (k) { baris(k.id, k.nama, k.aktif); });
+  (kas || []).forEach(function (e) {
+    if (!e.karyawan || e.status === 'Batal') return;
+    const kelompok = e.kelompok || kelompokKas_(e.jenis, e.kategori);
+    if (kelompok !== 'KASBON' && kelompok !== 'KASBON_KEMBALI') return;
+    const b = baris(e.karyawan);
+    if (kelompok === 'KASBON') b.diberi += e.jumlah;
+    else b.kembali += e.jumlah;
+  });
+  const total = { diberi: 0, kembali: 0, saldo: 0 };
+  const hasil = urut.filter(function (b) { return b.aktif || b.diberi || b.kembali; });
+  hasil.forEach(function (b) {
+    b.saldo = b.diberi - b.kembali;
+    total.diberi += b.diberi;
+    total.kembali += b.kembali;
+    total.saldo += b.saldo;
+  });
+  return { baris: hasil, total: total };
+}
+
+/**
+ * Validasi kasbon / kasbon kembali / bayar gaji manual. tipe: 'kasbon' | 'kembali' | 'gaji'.
+ * Kasbon kembali: cara 'TUNAI' (uang masuk ke dompet) atau 'GAJI' (dipotong gaji: tanpa uang bergerak, Dompet 'Potong gaji').
+ */
+function normalisasiKasKaryawan_(input, tipe, hariIni) {
+  if (!input || typeof input !== 'object') throw galat_('VALIDASI', 'Data tidak valid.');
+  const karyawan = teksBersih_(input.karyawan, 20, 'Karyawan', true);
+  const jumlah = bulatUang_(angkaBersih_(input.jumlah, 'Jumlah', { lebihDari: 0 }));
+  if (!(jumlah > 0)) throw galat_('VALIDASI', 'Jumlah harus lebih dari 0.');
+  let cara = 'TUNAI';
+  if (tipe === 'kembali') {
+    cara = String(input.cara || 'TUNAI').toUpperCase();
+    if (cara !== 'TUNAI' && cara !== 'GAJI') throw galat_('VALIDASI', 'Cara pengembalian harus TUNAI atau GAJI.');
+  }
+  return {
+    karyawan: karyawan, jumlah: jumlah, cara: cara, tanggal: normalisasiTanggalKas_(input.tanggal, hariIni),
+    dompet: cara === 'GAJI' ? DOMPET_POTONG : normalisasiDompet_(input.dompet),
+    keterangan: teksBersih_(input.keterangan, 150, 'Keterangan'),
+  };
+}
+
+/** Validasi bayarGajiPeriode: {karyawan, dari, sampai, tanggal (bayar), dompet}. Periode maks 366 hari. */
+function normalisasiBayarPeriode_(input, hariIni) {
+  if (!input || typeof input !== 'object') throw galat_('VALIDASI', 'Data pembayaran tidak valid.');
+  const karyawan = teksBersih_(input.karyawan, 20, 'Karyawan', true);
+  const r = rentangLaporan_(input.dari, input.sampai, hariIni);
+  return { karyawan: karyawan, dari: r.dari, sampai: r.sampai, tanggal: normalisasiTanggalKas_(input.tanggal, hariIni), dompet: normalisasiDompet_(input.dompet) };
 }

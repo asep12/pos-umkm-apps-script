@@ -37,6 +37,7 @@
 | `Bill.js` | `listBill`, `simpanBill`, `batalBill`; bill dibayar lewat `buatTransaksi(idBill, versiBill)` | Versi = waktu Diperbarui (detik) |
 | `Kas.js` | `infoShift`, `bukaShift`, `catatKas`, `tutupShift`, `getShift`, `listShift`, `listKas`, `kumpulkanKas_` | Rekap shift = `rekapShift_` (Logika.js); kas dibaca penuh (tanggal bisa mundur); kolom Dompet/Status/Ref opsional (`tabelKasTulis_`) |
 | `Keuangan.js` | `laporanKeuangan`, `pindahUang`, `batalKas`, `daftarCocokkan`, `simpanCocokkan`, `jumlahBelumCocok_` | Khusus Admin; perhitungan murni di Logika.js, sheet dibaca sekali per panggilan |
+| `Karyawan.js` | `listKaryawan`, `simpanKaryawan`, `hapusKaryawan`, `absenHarian`, `simpanAbsen`, `rekapGaji`, `bayarGajiPeriode`, `bayarGaji`, `kasbon`, `kasbonKembali`, `saldoKasbon`, `bacaKaryawan_`, `bacaAbsen_`, `gajiBelumDibayarKini_` | Khusus Admin; sheet `Karyawan`/`Absen` dibaca sekali per panggilan, kasbon & gaji ditulis sebagai baris Kas berkelompok di dalam kunci; hitungan murni (`rekapGaji_`, `ringkasanGaji_`, `usulanAbsenDariShift_`) di Logika.js |
 | `Backup.js` | `infoBackup`, `aturBackup`, `backupSekarang`, handler trigger `jalankanBackupTerjadwal`, menu `izinkanDanTesBackup` | Butuh scope `drive` + `script.scriptapp` (lihat `SECURITY.md` §9) |
 | `Laporan.js` | `dashboard`, `laporanRingkas`, `laporanTerlaris`, `eksporLaporan`, `kumpulkanPenjualan_` | Angka dihitung `ringkasPenjualan_` (Logika.js); ekspor memuat bagian "Laba per item" |
 | `Index.html` | Shell: layar login, navigasi, kerangka tiap layar, area struk | |

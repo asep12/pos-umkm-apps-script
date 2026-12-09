@@ -13,7 +13,8 @@ function validasiKolom_() {
     Transaksi: { Metode: METODE, Status: ['Lunas', 'Menunggu', 'Batal'] },
     Stok_Log: { Jenis: ['Masuk', 'Keluar', 'Opname', 'Jual', 'Void', 'Koreksi'] },
     Pengguna: { Role: [ROLE.ADMIN, ROLE.KASIR], Aktif: ['Ya', 'Tidak'], 'Ganti PIN': ['Ya', 'Tidak'] },
-    Kas: { Jenis: ['Masuk', 'Keluar'], Kategori: namaKategoriKasSemua_(), Dompet: DOMPET.slice(), Status: ['Batal'] },
+    Kas: { Jenis: ['Masuk', 'Keluar'], Kategori: namaKategoriKasSemua_(), Dompet: DOMPET.concat(['Potong gaji']), Status: ['Batal'] },
+    Karyawan: { Aktif: ['Ya', 'Tidak'] },
     Shift: { Status: ['Buka', 'Tutup'] },
     Bill: { Status: ['Terbuka', 'Dibayar', 'Batal'] },
   };
@@ -38,6 +39,8 @@ const FORMAT_KOLOM = Object.freeze({
     Buka: FORMAT_WAKTU, Tutup: FORMAT_WAKTU, 'Modal Awal': FORMAT_UANG, 'Penjualan Tunai': FORMAT_UANG, 'Penjualan Non Tunai': FORMAT_UANG,
     'Kas Masuk': FORMAT_UANG, 'Kas Keluar': FORMAT_UANG, 'Kas Seharusnya': FORMAT_UANG, 'Kas Fisik': FORMAT_UANG, Selisih: FORMAT_UANG,
   },
+  Karyawan: { 'Tarif S1': FORMAT_UANG, 'Tarif S2': FORMAT_UANG, 'Tarif Lembur': FORMAT_UANG },
+  Absen: { Nominal: FORMAT_UANG, Lembur: '0.##' },
   Harga_Log: {
     Tanggal: FORMAT_WAKTU, 'Harga Beli Lama': FORMAT_UANG, 'Harga Beli Baru': FORMAT_UANG,
     'Harga Jual Lama': FORMAT_UANG, 'Harga Jual Baru': FORMAT_UANG,

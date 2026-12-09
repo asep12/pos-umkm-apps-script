@@ -1316,6 +1316,325 @@ uji('[F16] Beranda "Perlu tindakan": penjualan non-tunai belum dicocokkan muncul
   pastikan(!ok(api('dashboard', token)).perhatian.some((x) => x.jenis === 'cocokkan'), 'hilang setelah dicocokkan');
 });
 
+// ======================= FASE 17: KARYAWAN, ABSEN & GAJI =======================
+const API_KARYAWAN_ADMIN = [
+  ['listKaryawan'], ['simpanKaryawan', { nama: 'X' }], ['hapusKaryawan', 'KRY-001'], ['absenHarian', ''], ['simpanAbsen', '', [{ karyawan: 'KRY-001' }]],
+  ['kasbon', { karyawan: 'KRY-001', jumlah: 1 }], ['kasbonKembali', { karyawan: 'KRY-001', jumlah: 1 }], ['bayarGaji', { karyawan: 'KRY-001', jumlah: 1 }],
+  ['rekapGaji', {}], ['bayarGajiPeriode', { karyawan: 'KRY-001', dari: '2026-01-01', sampai: '2026-01-02' }], ['saldoKasbon'],
+];
+const absenSel = (id, kol) => barisData('Absen').find((r) => r[0] === id)[kolom('Absen', kol)];
+
+uji('[F17] Karyawan: sheet dibuat saat pertama ditulis, ID otomatis, nama & akun unik, tarif tervalidasi, ubah, hapus', () => {
+  // Toko lama tanpa sheet Karyawan/Absen: semua pembacaan tetap jalan, sheet dibuat saat pertama ditulis.
+  pastikan(P.sheet('Karyawan') && P.sheet('Absen'), 'Setup Awal membuat sheet baru');
+  P.ss.deleteSheet(P.sheet('Karyawan'));
+  P.ss.deleteSheet(P.sheet('Absen'));
+  sama(ok(api('listKaryawan', token)).baris, [], 'kosong sebelum ada');
+  sama(ok(api('rekapGaji', token, {})).baris, []);
+  sama(ok(api('absenHarian', token, '')).baris, []);
+  sama(ok(api('saldoKasbon', token)).baris, []);
+  ok(api('dashboard', token));
+  ok(api('laporanKeuangan', token, {}));
+  pastikan(!P.sheet('Karyawan') && !P.sheet('Absen'), 'sheet belum dibuat oleh pembacaan');
+  const b = ok(api('simpanKaryawan', token, { nama: ' Budi ', tarifS1: 50000, tarifS2: 60000, tarifLembur: 10000 }));
+  sama([b.id, b.nama, b.tarifS1, b.tarifS2, b.tarifLembur, b.aktif, b.urutan, b.username], ['KRY-001', 'Budi', 50000, 60000, 10000, true, 1, '']);
+  const s = ok(api('simpanKaryawan', token, { nama: 'Siti Aminah', username: 'Siti', tarifS1: 45000, tarifS2: 45000, tarifLembur: 8000 }));
+  sama([s.id, s.username, s.urutan], ['KRY-002', 'siti', 2]);
+  pastikan(s.namaAkun !== '', 'nama akun tertaut tampil');
+  galat(api('simpanKaryawan', token, { nama: 'budi', tarifS1: 1 }), 'VALIDASI'); // nama unik, tak peka huruf besar
+  galat(api('simpanKaryawan', token, { nama: 'Orang Lain', username: 'siti' }), 'VALIDASI'); // akun sudah tertaut
+  galat(api('simpanKaryawan', token, { nama: 'Hantu', username: 'tidak-ada' }), 'VALIDASI');
+  galat(api('simpanKaryawan', token, { nama: '' }), 'VALIDASI');
+  galat(api('simpanKaryawan', token, { nama: 'Minus', tarifS1: -5 }), 'VALIDASI');
+  galat(api('simpanKaryawan', token, { nama: 'Huruf', tarifLembur: 'abc' }), 'VALIDASI');
+  galat(api('simpanKaryawan', token, { id: 'KRY-099', nama: 'Tak Ada' }), 'TIDAK_ADA');
+  sama(barisData('Karyawan').length, 2, 'penolakan tidak menulis apa pun');
+  const u = ok(api('simpanKaryawan', token, { id: 'KRY-001', nama: 'Budi', tarifS1: '55000.4', tarifS2: 60000, tarifLembur: 10000, aktif: true }));
+  sama([u.id, u.tarifS1], ['KRY-001', 55000]);
+  ok(api('simpanKaryawan', token, { id: 'KRY-001', nama: 'Budi', tarifS1: 50000, tarifS2: 60000, tarifLembur: 10000 })); // kembali
+  sama(barisData('Karyawan').length, 2, 'ubah tidak menambah baris');
+  const c = ok(api('simpanKaryawan', token, { nama: 'Cahyo', tarifS1: 1000 }));
+  sama(c.id, 'KRY-003');
+  const h = ok(api('hapusKaryawan', token, 'KRY-003'));
+  sama([h.dihapus, h.dinonaktifkan], [true, false]);
+  sama(ok(api('listKaryawan', token)).baris.map((x) => x.id), ['KRY-001', 'KRY-002']);
+  sama(barisData('Karyawan').length, 2, 'baris terhapus dari sheet');
+  galat(api('hapusKaryawan', token, 'KRY-003'), 'TIDAK_ADA');
+  pastikan(P.sheet('Karyawan'), 'sheet dibuat saat ditulis');
+  const info = ok(api('listKaryawan', token));
+  sama(info.adaAbsen, false);
+  pastikan(info.pengguna.some((p) => p.username === 'siti'), 'daftar akun untuk ditautkan');
+});
+
+uji('[F17] Absen: upsert, hapus bila nol, nominal tetap saat tarif berubah, validasi all-or-nothing', () => {
+  const hari = hariIniUji();
+  const kemarin = geserUji(hari, -1);
+  const d0 = ok(api('absenHarian', token, kemarin));
+  sama(d0.baris.map((x) => x.nama), ['Budi', 'Siti Aminah']);
+  sama([d0.total, d0.baris[0].tersimpan, d0.baris[0].tarif], [0, false, { s1: 50000, s2: 60000, lembur: 10000 }]);
+  const r = ok(api('simpanAbsen', token, kemarin, [
+    { karyawan: 'KRY-001', s1: 1, s2: 1, lembur: 2, keterangan: 'ramai' }, { karyawan: 'KRY-002', s1: 1, s2: 0, lembur: 0 }]));
+  sama([r.baris[0].nominal, r.baris[1].nominal, r.total, r.tersimpan, r.dihapus], [130000, 45000, 175000, 2, 0]);
+  sama(barisData('Absen').length, 2);
+  const idBudi = 'ABS-' + kemarin.replace(/-/g, '') + '-KRY-001';
+  sama([absenSel(idBudi, 'Tanggal'), absenSel(idBudi, 'Karyawan'), absenSel(idBudi, 'Nominal'), absenSel(idBudi, 'Keterangan')], [kemarin, 'KRY-001', 130000, 'ramai']);
+  pastikan(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(absenSel(idBudi, 'Dibuat')), 'waktu dibuat');
+  // Tarif naik: absen lama tetap, simpan ulang tanpa perubahan jam mempertahankan nominal.
+  ok(api('simpanKaryawan', token, { id: 'KRY-001', nama: 'Budi', tarifS1: 70000, tarifS2: 60000, tarifLembur: 10000 }));
+  sama(ok(api('absenHarian', token, kemarin)).baris[0].nominal, 130000, 'tarif berubah tidak mengubah absen lama');
+  const s2 = ok(api('simpanAbsen', token, kemarin, [{ karyawan: 'KRY-001', s1: 1, s2: 1, lembur: 2, keterangan: 'ramai sekali' }]));
+  sama([s2.baris[0].nominal, s2.baris[0].keterangan, s2.baris[1].nominal], [130000, 'ramai sekali', 45000], 'nominal tetap; baris lain tidak tersentuh');
+  sama(barisData('Absen').length, 2, 'upsert tidak menambah baris');
+  // Jam berubah: nominal dihitung dari tarif terbaru.
+  sama(ok(api('simpanAbsen', token, kemarin, [{ karyawan: 'KRY-001', s1: 1, s2: 1, lembur: 3 }])).baris[0].nominal, 70000 + 60000 + 30000);
+  ok(api('simpanKaryawan', token, { id: 'KRY-001', nama: 'Budi', tarifS1: 50000, tarifS2: 60000, tarifLembur: 10000 })); // tarif kembali
+  // Hari lain memakai tarif saat itu.
+  const dua = geserUji(hari, -2);
+  sama(ok(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 1 }])).baris[0].nominal, 50000);
+  sama(barisData('Absen').length, 3);
+  // Semua nol = hapus baris (sheet dipadatkan).
+  const h = ok(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 0, s2: 0, lembur: 0 }]));
+  sama([h.dihapus, h.tersimpan, h.total, h.baris[0].tersimpan], [1, 0, 0, false]);
+  sama(barisData('Absen').length, 2);
+  sama(P.sheet('Absen').getLastRow(), 3, 'tanpa baris kosong tersisa');
+  // Baris nol untuk absen yang tidak ada = tidak berbuat apa-apa.
+  sama(ok(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-002' }])).dihapus, 0);
+  // Validasi: semua dicek dulu, tidak ada yang ditulis bila satu salah.
+  const sebelum = JSON.stringify(barisData('Absen'));
+  galat(api('simpanAbsen', token, geserUji(hari, 1), [{ karyawan: 'KRY-001', s1: 1 }]), 'VALIDASI'); // masa depan
+  galat(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 1 }, { karyawan: 'KRY-002', lembur: 25 }]), 'VALIDASI');
+  galat(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 1 }, { karyawan: 'KRY-002', lembur: -1 }]), 'VALIDASI');
+  galat(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 1 }, { karyawan: 'KRY-404', s1: 1 }]), 'VALIDASI');
+  galat(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 2 }]), 'VALIDASI');
+  galat(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-001', s1: 1 }, { karyawan: 'KRY-001', s2: 1 }]), 'VALIDASI');
+  galat(api('simpanAbsen', token, dua, []), 'VALIDASI');
+  galat(api('simpanAbsen', token, '2026-02-30', [{ karyawan: 'KRY-001', s1: 1 }]), 'VALIDASI');
+  galat(api('absenHarian', token, geserUji(hari, 1)), 'VALIDASI');
+  sama(JSON.stringify(barisData('Absen')), sebelum, 'tidak ada yang tertulis');
+  // Karyawan nonaktif: tidak muncul kecuali punya absen hari itu, dan tidak bisa absen baru.
+  const siti = { id: 'KRY-002', nama: 'Siti Aminah', username: 'siti', tarifS1: 45000, tarifS2: 45000, tarifLembur: 8000 };
+  ok(api('simpanKaryawan', token, Object.assign({}, siti, { aktif: false })));
+  sama(ok(api('absenHarian', token, dua)).baris.map((x) => x.nama), ['Budi']);
+  sama(ok(api('absenHarian', token, kemarin)).baris.map((x) => x.nama), ['Budi', 'Siti Aminah'], 'nonaktif tampil karena punya absen');
+  galat(api('simpanAbsen', token, dua, [{ karyawan: 'KRY-002', s1: 1 }]), 'VALIDASI');
+  // Karyawan yang sudah punya absen tidak dihapus, hanya dinonaktifkan.
+  const x = ok(api('hapusKaryawan', token, 'KRY-002'));
+  sama([x.dihapus, x.dinonaktifkan], [false, true]);
+  pastikan(/dinonaktifkan/.test(x.pesan), x.pesan);
+  const daftar = ok(api('listKaryawan', token));
+  sama([daftar.baris.find((k) => k.id === 'KRY-002').aktif, daftar.adaAbsen], [false, true]);
+  ok(api('simpanKaryawan', token, Object.assign({}, siti, { aktif: true })));
+});
+
+uji('[F17] Absen: usulan dari shift kasir (S1 sebelum 14:00, S2 sesudahnya, shift pagi panjang keduanya)', () => {
+  const hari = hariIniUji();
+  const tgl = geserUji(hari, -3);
+  const tambahShift = (id, tanggal, jamBuka, jamTutup) => P.jalankan(`tambahObjek_(bacaHeader_(SHEET.SHIFT), [{ ID: '${id}', Kasir: 'siti', ` +
+    `Buka: waktuDariTanggal_('${tanggal}', ${jamBuka}, 'Asia/Jakarta'), Tutup: waktuDariTanggal_('${tanggal}', ${jamTutup}, 'Asia/Jakarta'), Status: 'Tutup' }])`);
+  sama(ok(api('absenHarian', token, tgl)).baris.map((b) => b.dariShift), [null, null], 'belum ada shift');
+  tambahShift('SFT-F17-1', tgl, 8, 12);
+  const a = ok(api('absenHarian', token, tgl));
+  sama(a.baris.map((b) => [b.nama, b.dariShift]), [['Budi', null], ['Siti Aminah', { s1: 1, s2: 0 }]], 'Budi tak bertaut akun');
+  tambahShift('SFT-F17-2', tgl, 15, 22);
+  sama(ok(api('absenHarian', token, tgl)).baris[1].dariShift, { s1: 1, s2: 1 }, 'dua shift digabung');
+  const tgl2 = geserUji(hari, -4);
+  tambahShift('SFT-F17-3', tgl2, 9, 20);
+  sama(ok(api('absenHarian', token, tgl2)).baris[1].dariShift, { s1: 1, s2: 1 }, 'shift pagi ditutup malam = S1 + S2');
+  // Usulan tidak menulis apa pun.
+  sama(barisData('Absen').filter((r) => r[1] === tgl || r[1] === tgl2).length, 0);
+});
+
+uji('[F17] Kasbon, kasbon kembali (tunai/potong gaji), bayar gaji: baris Kas berkelompok, laporan konsisten, bayar tidak dobel', () => {
+  const hari = hariIniUji();
+  const dari = geserUji(hari, -9);
+  // Toko dari versi sebelum kolom Karyawan: dimigrasi otomatis saat Admin menulis kas karyawan.
+  const sh = P.sheet('Kas');
+  sh.data = sh.data.map((r) => r.slice(0, 11));
+  pastikan(kolom('Kas', 'Karyawan') === -1, 'kolom Karyawan hilang');
+  ok(api('listKas', token, { dari: geserUji(hari, -300) }));
+  const e = ok(api('simpanKaryawan', token, { nama: 'Eni', tarifS1: 100000 }));
+  sama(e.id, 'KRY-003');
+  [4, 3, 2].forEach((n) => ok(api('simpanAbsen', token, geserUji(hari, -n), [{ karyawan: 'KRY-003', s1: 1 }])));
+  const L0 = lapKeu(dari, hari);
+  const dompetAkhir = (L) => L.dompet.map((d) => d.akhir);
+  const dariEni = geserUji(hari, -4);
+
+  // Validasi.
+  galat(api('kasbon', token, { karyawan: 'KRY-003', jumlah: 0 }), 'VALIDASI');
+  galat(api('kasbon', token, { karyawan: 'KRY-003', jumlah: 1000, dompet: 'Kantong' }), 'VALIDASI');
+  galat(api('kasbon', token, { karyawan: 'KRY-003', jumlah: 1000, tanggal: geserUji(hari, 1) }), 'VALIDASI');
+  galat(api('kasbon', token, { karyawan: 'KRY-404', jumlah: 1000 }), 'TIDAK_ADA');
+  galat(api('kasbon', token, { jumlah: 1000 }), 'VALIDASI');
+  galat(api('kasbonKembali', token, { karyawan: 'KRY-003', jumlah: 1 }), 'VALIDASI'); // belum punya kasbon
+  galat(api('kasbonKembali', token, { karyawan: 'KRY-003', jumlah: 1, cara: 'CICIL' }), 'VALIDASI');
+  sama(barisData('Kas').filter((r) => r[kolom('Kas', 'Karyawan')] === 'KRY-003').length, 0, 'penolakan tidak menulis');
+
+  // Kasbon 100.000 tunai: kas turun, laba tetap, kasbon beredar.
+  const kb = ok(api('kasbon', token, { karyawan: 'KRY-003', jumlah: 100000, keterangan: 'untuk berobat' }));
+  sama([kb.entri.kategori, kb.entri.kelompok, kb.entri.jenis, kb.entri.dompet, kb.kasbonSaldo], ['Kasbon karyawan', 'KASBON', 'Keluar', 'Tunai', 100000]);
+  sama([kasSel(kb.entri.id, 'Karyawan'), kasSel(kb.entri.id, 'Dompet'), kasSel(kb.entri.id, 'Status')], ['KRY-003', 'Tunai', '']);
+  pastikan(/Kasbon Eni: untuk berobat/.test(kasSel(kb.entri.id, 'Keterangan')), 'keterangan memuat nama');
+  const L1 = lapKeu(dari, hari);
+  sama(L1.labaRugi.labaBersih, L0.labaRugi.labaBersih, 'kasbon bukan biaya');
+  sama(L1.dompet[0].akhir, L0.dompet[0].akhir - 100000);
+  sama(L1.ringkasan.kasbonBeredar, 100000);
+  pastikan(L1.arusKas.kegiatan[0].baris.some((b) => b.label === 'Kasbon karyawan' && b.nilai === -100000), 'arus kas operasi');
+  sama(L1.labaRugi.beban.some((b) => /Kasbon/.test(b.nama)), false);
+  let rk = ok(api('rekapGaji', token, { dari: dariEni, sampai: hari }));
+  let eni = rk.baris.find((b) => b.karyawan === 'KRY-003');
+  sama([eni.s1, eni.gaji, eni.kasbon, eni.sisaGaji, eni.potongKasbon, eni.dibayarBersih], [3, 300000, 100000, 300000, 100000, 200000]);
+
+  // Kembali tunai 20.000: kas naik, bukan pendapatan. Kembali melebihi saldo ditolak.
+  galat(api('kasbonKembali', token, { karyawan: 'KRY-003', jumlah: 100001 }), 'VALIDASI');
+  const kt = ok(api('kasbonKembali', token, { karyawan: 'KRY-003', jumlah: 20000, cara: 'TUNAI', dompet: 'Bank' }));
+  sama([kt.entri.kelompok, kt.entri.jenis, kt.entri.dompet, kt.kasbonSaldo], ['KASBON_KEMBALI', 'Masuk', 'Bank', 80000]);
+  const L2 = lapKeu(dari, hari);
+  sama(L2.dompet[1].akhir, L1.dompet[1].akhir + 20000);
+  sama([L2.labaRugi.labaBersih, L2.labaRugi.totalPendapatanLain], [L0.labaRugi.labaBersih, L0.labaRugi.totalPendapatanLain], 'bukan pendapatan');
+  pastikan(L2.arusKas.kegiatan[0].baris.some((b) => b.label === 'Pengembalian kasbon' && b.nilai === 20000), 'arus kas masuk');
+
+  // Kembali lewat potong gaji 10.000: tidak ada uang bergerak.
+  const kg = ok(api('kasbonKembali', token, { karyawan: 'KRY-003', jumlah: 10000, cara: 'GAJI', dompet: 'Bank' }));
+  sama([kg.entri.dompet, kg.entri.shift, kg.kasbonSaldo], ['Potong gaji', '', 70000], 'dompet diabaikan untuk cara GAJI');
+  sama([kasSel(kg.entri.id, 'Dompet'), kasSel(kg.entri.id, 'Jenis'), kasSel(kg.entri.id, 'Kategori')], ['Potong gaji', 'Masuk', 'Kasbon dikembalikan']);
+  const L3 = lapKeu(dari, hari);
+  sama(dompetAkhir(L3), dompetAkhir(L2), 'potong gaji tidak menggeser dompet mana pun');
+  sama([L3.ringkasan.kasMasuk, L3.ringkasan.kasKeluar, L3.labaRugi.labaBersih], [L2.ringkasan.kasMasuk, L2.ringkasan.kasKeluar, L2.labaRugi.labaBersih]);
+  sama(L3.ringkasan.kasbonBeredar, 70000);
+  pastikan(L3.pengeluaran.some((x) => x.id === kg.entri.id && x.dompet === 'Potong gaji'), 'tetap tampil di daftar kas');
+  const ringkasKas = ok(api('listKas', token, { dari: hari, sampai: hari })).ringkas;
+  const masukTunaiBank = barisData('Kas').filter((r) => r[kolom('Kas', 'Jenis')] === 'Masuk' && r[kolom('Kas', 'Status')] !== 'Batal' && r[kolom('Kas', 'Kategori')] !== 'Pindah uang' &&
+    r[kolom('Kas', 'Dompet')] !== 'Potong gaji' && hariDari(r[kolom('Kas', 'Tanggal')]) === hari).reduce((t, r) => t + r[kolom('Kas', 'Jumlah')], 0);
+  sama(ringkasKas.masuk, masukTunaiBank, 'ringkasan listKas tidak menghitung potong gaji');
+  rk = ok(api('rekapGaji', token, { dari: dariEni, sampai: hari }));
+  eni = rk.baris.find((b) => b.karyawan === 'KRY-003');
+  sama([eni.sudahDibayar, eni.kasbon, eni.sisaGaji, eni.potongKasbon, eni.dibayarBersih], [10000, 70000, 290000, 70000, 220000]);
+  const kasbonList = ok(api('saldoKasbon', token));
+  sama(kasbonList.baris.find((b) => b.karyawan === 'KRY-003').saldo, 70000);
+  sama(kasbonList.riwayat.filter((r) => r.karyawan === 'KRY-003').length, 3);
+
+  // Bayar gaji periode: dua baris berpasangan, dihitung ulang di server.
+  const gajiBelum0 = L3.ringkasan.gajiBelumDibayar;
+  const p1 = ok(api('bayarGajiPeriode', token, { karyawan: 'KRY-003', dari: dariEni, sampai: hari, tanggal: hari, dompet: 'Bank' }));
+  sama([p1.ditulis, p1.dibayar, p1.potongKasbon, p1.entri.length], [true, 220000, 70000, 2]);
+  sama(p1.entri.map((x) => [x.kelompok, x.dompet, x.jumlah]), [['GAJI_BAYAR', 'Bank', 220000], ['KASBON_KEMBALI', 'Potong gaji', 70000]]);
+  sama(kasSel(p1.entri[0].id, 'Ref'), kasSel(p1.entri[1].id, 'Ref'), 'berpasangan');
+  pastikan(/@\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/.test(kasSel(p1.entri[0].id, 'Ref')), 'Ref memuat periode');
+  pastikan(/^Gaji Eni /.test(kasSel(p1.entri[0].id, 'Keterangan')), 'keterangan gaji');
+  const L4 = lapKeu(dari, hari);
+  sama(L4.dompet[1].akhir, L3.dompet[1].akhir - 220000, 'kas bank turun sebesar dibayar bersih');
+  sama(L4.dompet[0].akhir, L3.dompet[0].akhir);
+  sama(L4.labaRugi.labaBersih, L3.labaRugi.labaBersih, 'bayar gaji tidak mengubah laba');
+  sama(L4.ringkasan.kasbonBeredar, 0);
+  sama(L4.ringkasan.gajiBelumDibayar, gajiBelum0 - 290000, 'utang gaji Eni lunas (290.000 sesudah potongan 10.000 sebelumnya)');
+  pastikan(L4.arusKas.kegiatan[0].baris.some((b) => b.label === 'Pembayaran gaji karyawan' && b.nilai <= -220000), 'arus kas bayar gaji');
+  sama(L4.arusKas.kasAkhir, L4.arusKas.kasAwal + L4.arusKas.kenaikan);
+  sama(L4.labaRugi.gajiAbsen, ok(api('rekapGaji', token, { dari: dari, sampai: hari })).total.gaji, 'laba rugi = total gaji rekap');
+
+  // Panggilan kedua (klien basi): tidak menulis apa-apa.
+  const jumlahKas = barisData('Kas').length;
+  const p2 = ok(api('bayarGajiPeriode', token, { karyawan: 'KRY-003', dari: dariEni, sampai: hari, tanggal: hari, dompet: 'Bank' }));
+  sama([p2.ditulis, p2.dibayar, p2.potongKasbon, p2.entri.length], [false, 0, 0, 0]);
+  pastikan(/Tidak ada gaji/.test(p2.pesan), p2.pesan);
+  sama(barisData('Kas').length, jumlahKas, 'tidak ada baris baru');
+  rk = ok(api('rekapGaji', token, { dari: dariEni, sampai: hari }));
+  eni = rk.baris.find((b) => b.karyawan === 'KRY-003');
+  sama([eni.sudahDibayar, eni.sisaGaji, eni.potongKasbon, eni.dibayarBersih, eni.kasbon], [300000, 0, 0, 0, 0]);
+  galat(api('bayarGajiPeriode', token, { karyawan: 'KRY-404', dari: dariEni, sampai: hari }), 'TIDAK_ADA');
+  galat(api('bayarGajiPeriode', token, { karyawan: 'KRY-003', dari: hari, sampai: geserUji(hari, -1) }), 'VALIDASI');
+  galat(api('bayarGajiPeriode', token, { karyawan: 'KRY-003', dari: dariEni, sampai: hari, dompet: 'Kantong' }), 'VALIDASI');
+
+  // Pembatalan salah satu baris membatalkan pasangannya; gaji & kasbon kembali seperti semula.
+  const b = ok(api('batalKas', token, p1.entri[0].id, 'salah dompet'));
+  sama(b.ids.slice().sort(), p1.entri.map((x) => x.id).sort());
+  rk = ok(api('rekapGaji', token, { dari: dariEni, sampai: hari }));
+  eni = rk.baris.find((x) => x.karyawan === 'KRY-003');
+  sama([eni.sudahDibayar, eni.kasbon, eni.dibayarBersih], [10000, 70000, 220000]);
+  sama(dompetAkhir(lapKeu(dari, hari)), dompetAkhir(L3), 'kas kembali');
+  // Bayar ulang setelah pembatalan.
+  const p3 = ok(api('bayarGajiPeriode', token, { karyawan: 'KRY-003', dari: dariEni, sampai: hari }));
+  sama([p3.ditulis, p3.dibayar, p3.potongKasbon, p3.entri[0].dompet], [true, 220000, 70000, 'Tunai'], 'bawaan dompet Tunai');
+});
+
+uji('[F17] Gaji dibayar sesudah periode berakhir tetap lunas untuk periodenya (tak bayar ganda); bayar manual; nonaktif', () => {
+  const hari = hariIniUji();
+  const sampai = geserUji(hari, -2);
+  const dari = geserUji(hari, -4);
+  const f = ok(api('simpanKaryawan', token, { nama: 'Fajar', tarifS1: 80000 }));
+  ok(api('simpanAbsen', token, geserUji(hari, -3), [{ karyawan: f.id, s1: 1 }]));
+  const bayar = () => ok(api('bayarGajiPeriode', token, { karyawan: f.id, dari: dari, sampai: sampai, tanggal: hari, dompet: 'Bank' }));
+  sama([bayar().ditulis, bayar().ditulis], [true, false], 'tanggal bayar di luar periode tidak membuat bayar ganda');
+  const r = ok(api('rekapGaji', token, { dari: dari, sampai: sampai })).baris.find((b) => b.karyawan === f.id);
+  sama([r.gaji, r.sudahDibayar, r.dibayarBersih], [80000, 80000, 0]);
+  const lebar = ok(api('rekapGaji', token, { dari: geserUji(hari, -9), sampai: hari })).baris.find((b) => b.karyawan === f.id);
+  sama([lebar.sudahDibayar, lebar.dibayarBersih], [80000, 0], 'periode lain yang memuat akhir periode bayar juga lunas');
+  // Bayar gaji manual (uang muka) tercatat sebagai GAJI_BAYAR di tanggal kas dan mengurangi sisa.
+  const m = ok(api('bayarGaji', token, { karyawan: f.id, jumlah: 5000, dompet: 'Bank', keterangan: 'uang muka' }));
+  sama([m.entri.kelompok, m.entri.dompet, m.entri.ref], ['GAJI_BAYAR', 'Bank', '']);
+  sama(ok(api('rekapGaji', token, { dari: geserUji(hari, -9), sampai: hari })).baris.find((b) => b.karyawan === f.id).dibayarBersih, -5000, 'kelebihan bayar tampak negatif');
+  const n = ok(api('bayarGajiPeriode', token, { karyawan: f.id, dari: geserUji(hari, -9), sampai: hari }));
+  sama([n.ditulis, n.dibayar], [false, 0], 'kelebihan bayar tidak menulis baris');
+  // Sudah punya kas: tidak dihapus, hanya dinonaktifkan; tidak bisa diberi kasbon.
+  const x = ok(api('hapusKaryawan', token, f.id));
+  sama([x.dihapus, x.dinonaktifkan], [false, true]);
+  sama(ok(api('listKaryawan', token)).baris.find((k) => k.id === f.id).aktif, false);
+  galat(api('kasbon', token, { karyawan: f.id, jumlah: 1000 }), 'VALIDASI');
+});
+
+uji('[F17] Rekap laci shift: kasbon tunai ikut laci Admin, potong gaji & dompet Bank tidak', () => {
+  const hari = hariIniUji();
+  pastikan(!ok(api('infoShift', token)).shift, 'Admin belum punya shift terbuka');
+  const s = ok(api('bukaShift', token, { modalAwal: 100000 }));
+  const g = ok(api('simpanKaryawan', token, { nama: 'Gita', tarifS1: 10000 }));
+  const k1 = ok(api('kasbon', token, { karyawan: g.id, jumlah: 5000 }));
+  sama(k1.entri.shift, s.id, 'kasbon tunai hari ini keluar dari laci shift');
+  ok(api('kasbon', token, { karyawan: g.id, jumlah: 7000, dompet: 'Bank' }));
+  ok(api('kasbonKembali', token, { karyawan: g.id, jumlah: 2000, cara: 'GAJI' }));
+  let info = ok(api('infoShift', token)).shift;
+  sama([info.kasKeluar, info.kasMasuk, info.kasSeharusnya], [5000, 0, 95000], 'Bank & potong gaji tidak mengubah laci');
+  ok(api('kasbonKembali', token, { karyawan: g.id, jumlah: 1000, cara: 'TUNAI' }));
+  info = ok(api('infoShift', token)).shift;
+  sama([info.kasKeluar, info.kasMasuk, info.kasSeharusnya], [5000, 1000, 96000]);
+  const mundur = ok(api('kasbon', token, { karyawan: g.id, jumlah: 3000, tanggal: geserUji(hari, -1) }));
+  sama(mundur.entri.shift, '', 'bertanggal mundur tidak ikut laci');
+  const tutup = ok(api('tutupShift', token, { kasFisik: 96000 }));
+  sama([tutup.kasSeharusnya, tutup.selisih], [96000, 0]);
+  sama(ok(api('saldoKasbon', token)).baris.find((b) => b.karyawan === g.id).saldo, 5000 + 7000 + 3000 - 2000 - 1000);
+});
+
+uji('[F17] Beranda "Perlu tindakan": gaji belum dibayar (info) menuju Karyawan, hilang setelah semua dibayar; kontrak laporan utuh', () => {
+  const hari = hariIniUji();
+  const dari = geserUji(hari, -9);
+  const butir = () => ok(api('dashboard', token)).perhatian.find((x) => x.jenis === 'gaji');
+  const p = butir();
+  pastikan(p && p.tingkat === 'info' && p.tujuan === 'karyawan' && /^Gaji belum dibayar Rp /.test(p.judul), JSON.stringify(p));
+  const rk = ok(api('rekapGaji', token, { dari: dari, sampai: hari }));
+  rk.baris.filter((b) => b.dibayarBersih > 0).forEach((b) => ok(api('bayarGajiPeriode', token, { karyawan: b.karyawan, dari: dari, sampai: hari, dompet: 'Bank' })));
+  sama(butir(), undefined, 'hilang setelah semua dibayar');
+  const L = lapKeu(dari, hari);
+  // Tinggal kelebihan: uang muka Fajar 5.000 dan potong gaji Gita 2.000 (belum ada gajinya) → utang gaji −7.000.
+  sama(L.ringkasan.gajiBelumDibayar, -7000);
+  pastikan(L.labaRugi.beban.some((b) => b.nama === 'Gaji karyawan (dari absen)'), 'beban gaji dari absen');
+  sama(L.arusKas.kasAkhir, L.arusKas.kasAwal + L.arusKas.kenaikan);
+  sama(L.arusKas.kegiatan.reduce((s, k) => s + k.total, 0), L.arusKas.kenaikan);
+  sama(L.ringkasan.kasMasuk - L.ringkasan.kasKeluar, L.arusKas.kenaikan);
+  sama(L.dompet.reduce((s, d) => s + d.akhir, 0), L.ringkasan.saldoKasAkhir);
+  sama(L.rincian.reduce((s, r) => s + r.labaBersih, 0), L.labaRugi.labaBersih, 'rincian menjumlah ke laba');
+  sama(L.labaRugi.totalBeban, L.labaRugi.beban.reduce((s, x) => s + x.nilai, 0) + L.labaRugi.potonganMdr);
+  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan'], 'kontrak lama utuh');
+  pastikan(L.catatan.some((c) => /absen/.test(c)), 'catatan gaji dari absen');
+  ok(api('eksporLaporan', token, { dari: dari, sampai: hari })); // ekspor lama tetap jalan dengan kategori karyawan
+});
+
+uji('[F17] Semua API karyawan, absen, gaji & kasbon khusus Admin (Kasir AKSES_DITOLAK); kategori sistem tak bisa dipilih', () => {
+  API_KARYAWAN_ADMIN.forEach(([f, ...a]) => { galat(api(f, tokenSiti, ...a), 'AKSES_DITOLAK'); });
+  galat(api('catatKas', tokenSiti, { jenis: 'Keluar', kategori: 'Kasbon karyawan', jumlah: 1000 }), 'VALIDASI');
+  galat(api('catatKas', token, { jenis: 'Keluar', kategori: 'Bayar gaji karyawan', jumlah: 1000 }), 'VALIDASI');
+  const info = ok(api('infoShift', tokenSiti));
+  pastikan(!info.kategoriKas.some((k) => /karyawan|Kasbon/.test(k.nama) && k.kelompok !== 'BEBAN'), 'kategori sistem tidak ditawarkan');
+  pastikan(!JSON.stringify(info.kategori).includes('Kasbon'), 'bentuk lama pun tidak');
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);

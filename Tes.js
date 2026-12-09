@@ -644,6 +644,207 @@ function daftarKasusTes_() {
       const b = susunCocokkan_(agr, [{ tanggal: '2026-12-02', metode: 'QRIS', penjualan: 60000, diterima: 54450 }]);
       samaDengan_([b[0].status, b[0].potongan], ['berubah', 550]);
     },
+    'normalisasiKaryawan_ & idKaryawanBerikut_: tarif bulat >= 0, nama wajib, id berurutan': function () {
+      const k = normalisasiKaryawan_({ nama: ' Budi ', username: ' Budi ', tarifS1: '50000.4', tarifS2: 60000, tarifLembur: '' });
+      samaDengan_([k.nama, k.username, k.tarifS1, k.tarifS2, k.tarifLembur, k.urutan, k.aktif], ['Budi', 'budi', 50000, 60000, 0, null, true]);
+      samaDengan_(normalisasiKaryawan_({ nama: 'A', aktif: false, urutan: '3' }).aktif, false);
+      harusGalat_(function () { normalisasiKaryawan_({ nama: '  ' }); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKaryawan_({ nama: 'A', tarifS1: -1 }); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKaryawan_({ nama: 'A', tarifLembur: 'abc' }); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKaryawan_(null); }, 'VALIDASI');
+      samaDengan_(idKaryawanBerikut_([]), 'KRY-001');
+      samaDengan_(idKaryawanBerikut_(['KRY-001', 'KRY-009', 'x']), 'KRY-010');
+    },
+    'hitungNominalAbsen_ & normalisasiAbsenHarian_: nominal, batas lembur, tanggal': function () {
+      const tarif = { tarifS1: 50000, tarifS2: 60000, tarifLembur: 10000 };
+      samaDengan_(hitungNominalAbsen_({ s1: 1, s2: 0, lembur: 0 }, tarif), 50000);
+      samaDengan_(hitungNominalAbsen_({ s1: 1, s2: 1, lembur: 2.5 }, tarif), 135000);
+      samaDengan_(hitungNominalAbsen_({ s1: 0, s2: 0, lembur: 0.33 }, tarif), 3300);
+      const a = normalisasiAbsenHarian_('2026-12-02', [{ karyawan: 'KRY-001', s1: true, s2: '0', lembur: '1.256', keterangan: ' x ' }], '2026-12-03');
+      samaDengan_(a, { tanggal: '2026-12-02', baris: [{ karyawan: 'KRY-001', s1: 1, s2: 0, lembur: 1.26, keterangan: 'x' }] });
+      samaDengan_(normalisasiAbsenHarian_('', [{ karyawan: 'K' }], '2026-12-03').tanggal, '2026-12-03');
+      harusGalat_(function () { normalisasiAbsenHarian_('2026-12-04', [{ karyawan: 'K' }], '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiAbsenHarian_('2026-12-02', [{ karyawan: 'K', lembur: 25 }], '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiAbsenHarian_('2026-12-02', [{ karyawan: 'K', lembur: -1 }], '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiAbsenHarian_('2026-12-02', [{ karyawan: 'K', s1: 2 }], '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiAbsenHarian_('2026-12-02', [{ karyawan: 'K' }, { karyawan: 'K' }], '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiAbsenHarian_('2026-12-02', [], '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiAbsenHarian_('2024-01-01', [{ karyawan: 'K' }], '2026-12-03'); }, 'VALIDASI');
+    },
+    'usulanAbsenDariShift_: sebelum 14:00 = S1, sesudahnya S2, shift pagi panjang = keduanya': function () {
+      const u = usulanAbsenDariShift_([
+        { kasir: 'siti', hariBuka: '2026-12-02', jamBuka: '08:00', hariTutup: '2026-12-02', jamTutup: '14:30' },
+        { kasir: 'ani', hariBuka: '2026-12-02', jamBuka: '14:00', hariTutup: '', jamTutup: '' },
+        { kasir: 'dewi', hariBuka: '2026-12-02', jamBuka: '07:30', hariTutup: '2026-12-02', jamTutup: '21:00' },
+        { kasir: 'eko', hariBuka: '2026-12-02', jamBuka: '09:00', hariTutup: '', jamTutup: '' },
+        { kasir: 'rini', hariBuka: '2026-12-02', jamBuka: '08:00', hariTutup: '2026-12-02', jamTutup: '12:00' },
+        { kasir: 'rini', hariBuka: '2026-12-02', jamBuka: '15:00', hariTutup: '2026-12-02', jamTutup: '22:00' },
+      ]);
+      samaDengan_(u, { siti: { s1: 1, s2: 0 }, ani: { s1: 0, s2: 1 }, dewi: { s1: 1, s2: 1 }, eko: { s1: 1, s2: 0 }, rini: { s1: 1, s2: 1 } });
+      samaDengan_(usulanAbsenDariShift_([]), {});
+    },
+    'rekapGaji_: gaji, sudah dibayar, kasbon, potong kasbon, dibayar bersih, nonaktif': function () {
+      const kas = function (id, tgl, jenis, kategori, jumlah, kar, dompet, ref, status) {
+        return { id: id, tanggal: tgl + ' 10:00', jenis: jenis, kategori: kategori, jumlah: jumlah, karyawan: kar, dompet: dompet || 'Tunai', ref: ref || '', status: status || 'Aktif' };
+      };
+      const data = {
+        karyawan: [{ id: 'KRY-001', nama: 'Budi', aktif: true, urutan: 1 }, { id: 'KRY-002', nama: 'Ani', aktif: true, urutan: 2 },
+          { id: 'KRY-003', nama: 'Lama', aktif: false, urutan: 3 }, { id: 'KRY-004', nama: 'Nonaktif Tapi Ada Gaji', aktif: false, urutan: 4 }],
+        absen: [
+          { tanggal: '2026-12-01', karyawan: 'KRY-001', s1: 1, s2: 0, lembur: 0, nominal: 50000 },
+          { tanggal: '2026-12-02', karyawan: 'KRY-001', s1: 1, s2: 1, lembur: 2, nominal: 130000 },
+          { tanggal: '2026-12-03', karyawan: 'KRY-002', s1: 0, s2: 1, lembur: 0.5, nominal: 65000 },
+          { tanggal: '2026-11-30', karyawan: 'KRY-001', s1: 1, s2: 0, lembur: 0, nominal: 50000 },
+          { tanggal: '2026-12-02', karyawan: 'KRY-004', s1: 1, s2: 0, lembur: 0, nominal: 40000 },
+        ],
+        kas: [
+          kas('K1', '2026-12-01', 'Keluar', 'Kasbon karyawan', 100000, 'KRY-001'),
+          kas('K2', '2026-12-02', 'Keluar', 'Bayar gaji karyawan', 60000, 'KRY-001'),
+          kas('K3', '2026-12-02', 'Masuk', 'Kasbon dikembalikan', 10000, 'KRY-001', 'Tunai'),
+          kas('K4', '2026-12-02', 'Keluar', 'Bayar gaji karyawan', 99999, 'KRY-002', 'Tunai', '', 'Batal'),
+          kas('K5', '2026-12-04', 'Keluar', 'Kasbon karyawan', 5000, 'KRY-002'),
+          kas('K6', '2026-12-02', 'Keluar', 'Bayar gaji karyawan', 40000, 'KRY-004'),
+        ],
+      };
+      const r = rekapGaji_(data, '2026-12-01', '2026-12-03');
+      samaDengan_(r.baris.map(function (b) { return b.nama; }), ['Budi', 'Ani', 'Nonaktif Tapi Ada Gaji']); // 'Lama' nonaktif & kosong tidak tampil
+      const budi = r.baris[0];
+      // gaji 180000 (30 Nov tidak masuk), dibayar 60000, kasbon 100000-10000 = 90000, sisa 120000, potong 90000, bersih 30000
+      samaDengan_([budi.s1, budi.s2, budi.lembur, budi.gaji, budi.sudahDibayar, budi.kasbon, budi.sisaGaji, budi.potongKasbon, budi.dibayarBersih],
+        [2, 1, 2, 180000, 60000, 90000, 120000, 90000, 30000]);
+      const ani = r.baris[1]; // kasbon 5000 diberi 4 Des, di luar "s/d sampai" (3 Des) → 0
+      samaDengan_([ani.gaji, ani.sudahDibayar, ani.kasbon, ani.potongKasbon, ani.dibayarBersih], [65000, 0, 0, 0, 65000]);
+      samaDengan_(r.baris[2].dibayarBersih, 0);
+      samaDengan_(r.total.gaji, 285000);
+      samaDengan_(r.total.dibayarBersih, 30000 + 65000 + 0);
+      // Potong gaji (cara GAJI) dan pembayaran dengan Ref periode dihitung sebagai sudah dibayar.
+      data.kas.push(kas('K7', '2026-12-05', 'Keluar', 'Bayar gaji karyawan', 30000, 'KRY-001', 'Tunai', 'K7@2026-12-01..2026-12-03'));
+      data.kas.push(kas('K8', '2026-12-05', 'Masuk', 'Kasbon dikembalikan', 90000, 'KRY-001', 'Potong gaji', 'K7@2026-12-01..2026-12-03'));
+      const r2 = rekapGaji_(data, '2026-12-01', '2026-12-03');
+      samaDengan_([r2.baris[0].sudahDibayar, r2.baris[0].sisaGaji, r2.baris[0].kasbon, r2.baris[0].potongKasbon, r2.baris[0].dibayarBersih], [180000, 0, 90000, 0, 0]); // kasbon s/d 3 Des masih 90.000 (dilunasi 5 Des), tetapi tidak dipotong lagi
+      // Tanpa Ref periode, pembayaran bertanggal di luar periode tidak dihitung pada periode itu.
+      data.kas[data.kas.length - 2].ref = '';
+      data.kas[data.kas.length - 1].ref = '';
+      samaDengan_(rekapGaji_(data, '2026-12-01', '2026-12-03').baris[0].sudahDibayar, 60000);
+      // Potong kasbon tidak melebihi saldo kasbon saat ini (kasbon s/d periode sudah dilunasi sesudahnya).
+      samaDengan_(rekapGaji_({ karyawan: [{ id: 'KRY-001', nama: 'Budi', aktif: true, urutan: 1 }],
+        absen: [{ tanggal: '2026-12-01', karyawan: 'KRY-001', s1: 1, s2: 0, lembur: 0, nominal: 100000 }],
+        kas: [kas('A', '2026-12-01', 'Keluar', 'Kasbon karyawan', 50000, 'KRY-001'), kas('B', '2026-12-08', 'Masuk', 'Kasbon dikembalikan', 50000, 'KRY-001')] },
+      '2026-12-01', '2026-12-07').baris[0].potongKasbon, 0);
+      samaDengan_(rekapGaji_({ karyawan: [], absen: [], kas: [] }, '2026-12-01', '2026-12-07').baris, []);
+    },
+    'ringkasanGaji_ & ringkasKasbon_: gaji belum dibayar dan kasbon beredar': function () {
+      const e = function (kat, jenis, jml, kar, dompet, status) {
+        return { tanggal: '2026-12-02 10:00', jenis: jenis, kategori: kat, jumlah: jml, karyawan: kar, dompet: dompet || 'Tunai', status: status || 'Aktif' };
+      };
+      const kas = [e('Kasbon karyawan', 'Keluar', 20000, 'A'), e('Bayar gaji karyawan', 'Keluar', 30000, 'A'),
+        e('Kasbon dikembalikan', 'Masuk', 10000, 'A', 'Potong gaji'), e('Kasbon dikembalikan', 'Masuk', 5000, 'A'),
+        e('Bayar gaji karyawan', 'Keluar', 9999, 'A', 'Tunai', 'Batal')];
+      const absen = [{ tanggal: '2026-12-01', nominal: 50000 }, { tanggal: '2026-12-09', nominal: 7000 }];
+      samaDengan_(ringkasanGaji_(absen, kas, '2026-12-03', ''), { gajiBelumDibayar: 10000, kasbonBeredar: 5000 }); // 50000 - 30000 - 10000
+      samaDengan_(ringkasanGaji_(absen, kas, '2026-12-01', ''), { gajiBelumDibayar: 50000, kasbonBeredar: 0 });
+      samaDengan_(ringkasanGaji_(absen, kas, '2026-12-03', '2026-12-02'), { gajiBelumDibayar: -40000, kasbonBeredar: 5000 }); // absen sebelum 'mulai' diabaikan
+      const k = ringkasKasbon_([{ id: 'A', nama: 'Ani', aktif: true }, { id: 'B', nama: 'Bimo', aktif: false }], kas.map(function (x) { return Object.assign({ karyawan: 'A' }, x); }));
+      samaDengan_(k.baris.map(function (b) { return [b.karyawan, b.diberi, b.kembali, b.saldo]; }), [['A', 20000, 15000, 5000]]);
+      samaDengan_(k.total, { diberi: 20000, kembali: 15000, saldo: 5000 });
+    },
+    'kelompok kas karyawan: kategori sistem tidak bisa dipilih lewat catatKas, kelompoknya dikenali': function () {
+      samaDengan_(kelompokKas_('Keluar', 'Bayar gaji karyawan'), 'GAJI_BAYAR');
+      samaDengan_(kelompokKas_('Keluar', 'Kasbon karyawan'), 'KASBON');
+      samaDengan_(kelompokKas_('Masuk', 'Kasbon dikembalikan'), 'KASBON_KEMBALI');
+      harusGalat_(function () { normalisasiKas_({ jenis: 'Keluar', kategori: 'Bayar gaji karyawan', jumlah: 1 }, true, '2026-12-03'); }, 'VALIDASI');
+      samaDengan_(kategoriKasPilihan_().filter(function (k) { return /karyawan|Kasbon/.test(k.nama) && k.kelompok !== 'BEBAN'; }), []);
+      samaDengan_(namaKategoriKasSemua_().indexOf('Kasbon dikembalikan') !== -1, true);
+      // Potong gaji tidak mengubah ringkasan kas & rekap laci.
+      const r = ringkasKas_([{ jenis: 'Masuk', kategori: 'Kasbon dikembalikan', jumlah: 9000, dompet: 'Potong gaji', status: 'Aktif' },
+        { jenis: 'Masuk', kategori: 'Kasbon dikembalikan', jumlah: 1000, dompet: 'Tunai', status: 'Aktif' }]);
+      samaDengan_([r.masuk, r.keluar, r.biaya, r.pendapatanLain], [1000, 0, 0, 0]);
+      samaDengan_(rekapShift_(0, [], [{ jenis: 'Masuk', jumlah: 9000, dompet: 'Potong gaji' }]).kasSeharusnya, 0);
+    },
+    'hitungLaporanKeuangan_: gaji akrual mengurangi laba tanpa mengubah kas; bayar gaji mengurangi kas tanpa mengubah laba': function () {
+      const dasar = hitungLaporanKeuangan_(dataUjiKeuangan_(), '2026-12-01', '2026-12-03');
+      const kas = function (id, jenis, kategori, jumlah, dompet) {
+        return { id: id, tanggal: '2026-12-02 11:00', jenis: jenis, kategori: kategori, jumlah: jumlah, dompet: dompet || 'Tunai', status: '', keterangan: '', user: 'admin', karyawan: 'KRY-001', ref: '' };
+      };
+      const dengan = function (kasTambahan, absen) {
+        const d = dataUjiKeuangan_();
+        d.kas = d.kas.concat(kasTambahan || []);
+        d.absen = absen || [{ tanggal: '2026-12-02', karyawan: 'KRY-001', nominal: 50000 }];
+        return hitungLaporanKeuangan_(d, '2026-12-01', '2026-12-03');
+      };
+      // 1. Absen saja: laba turun 50.000, kas tidak berubah, belum dibayar 50.000.
+      const a = dengan([]);
+      samaDengan_(a.labaRugi.labaBersih, dasar.labaRugi.labaBersih - 50000);
+      samaDengan_(a.arusKas.kasAkhir, dasar.arusKas.kasAkhir);
+      samaDengan_([a.ringkasan.kasMasuk, a.ringkasan.kasKeluar], [dasar.ringkasan.kasMasuk, dasar.ringkasan.kasKeluar]);
+      samaDengan_(a.labaRugi.beban.filter(function (b) { return b.nama === 'Gaji karyawan (dari absen)'; }).map(function (b) { return b.nilai; }), [50000]);
+      samaDengan_(a.labaRugi.gajiAbsen, 50000);
+      samaDengan_(a.arusKas.kegiatan[0].baris.some(function (b) { return /Gaji karyawan/.test(b.label); }), false, 'gaji akrual bukan arus kas');
+      samaDengan_([a.ringkasan.gajiBelumDibayar, a.ringkasan.kasbonBeredar], [50000, 0]);
+      samaDengan_(a.rincian[1].beban, dasar.rincian[1].beban + 50000);
+      samaDengan_(a.rincian.reduce(function (s, r) { return s + r.labaBersih; }, 0), a.labaRugi.labaBersih);
+      samaDengan_(a.labaRugi.totalBeban, a.labaRugi.beban.reduce(function (s, b) { return s + b.nilai; }, 0) + a.labaRugi.potonganMdr);
+      // 2. Bayar gaji 30.000: kas turun 30.000, laba tetap, belum dibayar 20.000.
+      const b = dengan([kas('G1', 'Keluar', 'Bayar gaji karyawan', 30000)]);
+      samaDengan_(b.labaRugi.labaBersih, a.labaRugi.labaBersih);
+      samaDengan_(b.arusKas.kasAkhir, a.arusKas.kasAkhir - 30000);
+      samaDengan_(b.ringkasan.gajiBelumDibayar, 20000);
+      samaDengan_(b.arusKas.kegiatan[0].baris.filter(function (x) { return x.label === 'Pembayaran gaji karyawan'; }).map(function (x) { return x.nilai; }), [-30000]);
+      samaDengan_(b.labaRugi.totalBeban, a.labaRugi.totalBeban);
+      samaDengan_(b.arusKas.kegiatan.reduce(function (s, k) { return s + k.total; }, 0), b.arusKas.kenaikan);
+      samaDengan_(b.dompet.reduce(function (s, d) { return s + d.akhir; }, 0), b.ringkasan.saldoKasAkhir);
+      samaDengan_(b.ringkasan.kasMasuk - b.ringkasan.kasKeluar, b.arusKas.kenaikan);
+      // 3. Kasbon 20.000: kas turun, laba tetap, kasbon beredar 20.000.
+      const c = dengan([kas('B1', 'Keluar', 'Kasbon karyawan', 20000)]);
+      samaDengan_(c.labaRugi.labaBersih, a.labaRugi.labaBersih);
+      samaDengan_(c.arusKas.kasAkhir, a.arusKas.kasAkhir - 20000);
+      samaDengan_(c.ringkasan.kasbonBeredar, 20000);
+      samaDengan_(c.arusKas.kegiatan[0].baris.filter(function (x) { return x.label === 'Kasbon karyawan'; }).map(function (x) { return x.nilai; }), [-20000]);
+      // 4. Potong gaji 10.000 (cara GAJI): kas tidak berubah, laba tetap, kasbon & gaji belum dibayar turun 10.000.
+      const d = dengan([kas('B1', 'Keluar', 'Kasbon karyawan', 20000), kas('P1', 'Masuk', 'Kasbon dikembalikan', 10000, 'Potong gaji')]);
+      samaDengan_(d.arusKas.kasAkhir, c.arusKas.kasAkhir);
+      samaDengan_([d.ringkasan.kasMasuk, d.ringkasan.kasKeluar], [c.ringkasan.kasMasuk, c.ringkasan.kasKeluar]);
+      samaDengan_(d.labaRugi.labaBersih, a.labaRugi.labaBersih);
+      samaDengan_([d.ringkasan.kasbonBeredar, d.ringkasan.gajiBelumDibayar], [10000, 40000]);
+      samaDengan_(d.dompet.map(function (x) { return x.akhir; }), c.dompet.map(function (x) { return x.akhir; }));
+      samaDengan_(d.pengeluaran.filter(function (p) { return p.id === 'P1'; }).length, 1, 'tetap tampil di daftar');
+      // 5. Kasbon kembali TUNAI 5.000: kas naik, bukan pendapatan.
+      const e = dengan([kas('B1', 'Keluar', 'Kasbon karyawan', 20000), kas('T1', 'Masuk', 'Kasbon dikembalikan', 5000)]);
+      samaDengan_(e.arusKas.kasAkhir, c.arusKas.kasAkhir + 5000);
+      samaDengan_(e.labaRugi.labaBersih, a.labaRugi.labaBersih);
+      samaDengan_(e.labaRugi.totalPendapatanLain, a.labaRugi.totalPendapatanLain);
+      samaDengan_(e.arusKas.kegiatan[0].baris.filter(function (x) { return x.label === 'Pengembalian kasbon'; }).map(function (x) { return x.nilai; }), [5000]);
+      samaDengan_(e.ringkasan.kasbonBeredar, 15000);
+      // 6. Dibatalkan = tidak dihitung. Absen di luar periode tidak jadi biaya periode ini tetapi menambah gaji belum dibayar.
+      const batal = kas('X1', 'Keluar', 'Bayar gaji karyawan', 30000);
+      batal.status = 'Batal';
+      samaDengan_(dengan([batal]).ringkasan.gajiBelumDibayar, 50000);
+      const lalu = dengan([], [{ tanggal: '2026-11-20', karyawan: 'KRY-001', nominal: 70000 }]);
+      samaDengan_([lalu.labaRugi.labaBersih, lalu.ringkasan.gajiBelumDibayar], [dasar.labaRugi.labaBersih, 70000]);
+      // 7. Tanpa data absen kontrak lama tetap utuh.
+      samaDengan_([dasar.ringkasan.gajiBelumDibayar, dasar.ringkasan.kasbonBeredar, dasar.labaRugi.gajiAbsen], [0, 0, 0]);
+    },
+    'susunPerhatian_: butir gaji belum dibayar (info) menuju karyawan': function () {
+      const p = susunPerhatian_({ hariIni: '2026-12-03', gajiBelum: 125000 });
+      samaDengan_(p.map(function (x) { return [x.jenis, x.tingkat, x.tujuan]; }), [['gaji', 'info', 'karyawan']]);
+      samaDengan_(p[0].judul, 'Gaji belum dibayar Rp 125.000');
+      samaDengan_(susunPerhatian_({ hariIni: '2026-12-03', gajiBelum: 0 }), []);
+      samaDengan_(susunPerhatian_({ hariIni: '2026-12-03', gajiBelum: -5 }), []);
+    },
+    'normalisasiKasKaryawan_ & normalisasiBayarPeriode_: validasi': function () {
+      const k = normalisasiKasKaryawan_({ karyawan: 'KRY-001', jumlah: '25000', cara: 'gaji' }, 'kembali', '2026-12-03');
+      samaDengan_([k.cara, k.dompet, k.jumlah, k.tanggal], ['GAJI', 'Potong gaji', 25000, '']);
+      samaDengan_(normalisasiKasKaryawan_({ karyawan: 'KRY-001', jumlah: 1000, dompet: 'Bank', tanggal: '2026-12-01' }, 'kasbon', '2026-12-03').dompet, 'Bank');
+      samaDengan_(normalisasiKasKaryawan_({ karyawan: 'KRY-001', jumlah: 1000, cara: 'GAJI' }, 'kasbon', '2026-12-03').dompet, 'Tunai', 'cara hanya untuk kasbon kembali');
+      harusGalat_(function () { normalisasiKasKaryawan_({ karyawan: 'K', jumlah: 0 }, 'kasbon', '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKasKaryawan_({ karyawan: '', jumlah: 5 }, 'kasbon', '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKasKaryawan_({ karyawan: 'K', jumlah: 5, cara: 'CICIL' }, 'kembali', '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKasKaryawan_({ karyawan: 'K', jumlah: 5, dompet: 'Kantong' }, 'kasbon', '2026-12-03'); }, 'VALIDASI');
+      harusGalat_(function () { normalisasiKasKaryawan_({ karyawan: 'K', jumlah: 5, tanggal: '2026-12-09' }, 'gaji', '2026-12-03'); }, 'VALIDASI');
+      const p = normalisasiBayarPeriode_({ karyawan: 'K', dari: '2026-12-01', sampai: '2026-12-03' }, '2026-12-03');
+      samaDengan_([p.dari, p.sampai, p.dompet], ['2026-12-01', '2026-12-03', 'Tunai']);
+      harusGalat_(function () { normalisasiBayarPeriode_({ karyawan: 'K', dari: '2026-12-05', sampai: '2026-12-03' }, '2026-12-03'); }, 'VALIDASI');
+    },
     'normalisasiCocokkan_ & normalisasiKeuangan_: validasi': function () {
       harusGalat_(function () { normalisasiCocokkan_([], '2026-12-03'); }, 'VALIDASI');
       harusGalat_(function () { normalisasiCocokkan_([{ tanggal: '2026-12-01', metode: 'Tunai', diterima: 1 }], '2026-12-03'); }, 'VALIDASI');

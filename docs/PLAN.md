@@ -241,5 +241,12 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
   pindah/batal kas, cocokkan, laporan keuangan konsisten dengan sheet & `laporanRingkas`, Beranda cocokkan).
 - Belum teruji di Google (perlu uji manual, lihat README): `e.triggerUid` trigger backup, persetujuan scope `drive`, tampilan layar Keuangan di HP.
 
+## 5n. Karyawan, absen & gaji (v1.12, belum menaikkan VERSI)
+- **Backend** (`Karyawan.js`, Logika.js): sheet `Karyawan` & `Absen`, kolom Kas `Karyawan`, kelompok kas sistem `GAJI_BAYAR`/`KASBON`/`KASBON_KEMBALI` (Dompet `Potong gaji` = tanpa kas). API: `listKaryawan`, `simpanKaryawan`, `hapusKaryawan`, `absenHarian`, `simpanAbsen`, `rekapGaji`, `bayarGajiPeriode`, `bayarGaji`, `kasbon`, `kasbonKembali`, `saldoKasbon` (semua Admin).
+- **Pembukuan**: absen = biaya akrual pada tanggal kerja; bayar gaji/kasbon = kas operasi bukan biaya; kasbon kembali = kas masuk bukan pendapatan; potong gaji tanpa kas. `laporanKeuangan.ringkasan` + `gajiBelumDibayar`, `kasbonBeredar` (utang gaji & piutang karyawan, bahan neraca/jurnal).
+- **UI**: menu Karyawan (tab Absen harian / Rekap gaji / Kasbon / Data karyawan), dialog Bayar, butir Beranda, peringatan di form Catat, banner di laporan keuangan. Perbaikan kecil: `tandaiSegmen` kini dibatasi ke wadahnya (sebelumnya mengubah semua tombol halaman).
+- **Tes**: unit (`rekapGaji_`, nominal absen, usulan shift, integrasi `hitungLaporanKeuangan_`) + e2e [F17] → **86 skenario** lulus.
+- **Belum dicek di Google/HP nyata**: tampilan layar Karyawan di perangkat sungguhan; migrasi kolom Kas `Karyawan` pada Spreadsheet toko lama (diuji di emulator); jalankan Setup Awal agar sheet `Karyawan`/`Absen` dibuat (otomatis juga saat pertama ditulis).
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

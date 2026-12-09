@@ -223,14 +223,14 @@ function kasDariBaris_(t, r, tz, pengguna) {
     jumlah: angka_(r[t.kol.Jumlah]), keterangan: String(r[t.kol.Keterangan] || ''), user: user,
     namaUser: pengguna[user] ? pengguna[user].nama : user, shift: String(r[t.kol.Shift] || ''),
     dompet: String(selKas_(t, r, 'Dompet')).trim() || 'Tunai', status: String(selKas_(t, r, 'Status')).trim() === 'Batal' ? 'Batal' : 'Aktif',
-    ref: String(selKas_(t, r, 'Ref') || ''),
+    ref: String(selKas_(t, r, 'Ref') || ''), karyawan: String(selKas_(t, r, 'Karyawan') || '').trim(),
   };
 }
 
-/** Header sheet Kas siap ditulis; menambah kolom Dompet/Status/Ref otomatis pada toko lama. */
+/** Header sheet Kas siap ditulis; menambah kolom Dompet/Status/Ref/Karyawan otomatis pada toko lama. */
 function tabelKasTulis_() {
   let t = bacaHeader_(SHEET.KAS);
-  if (!('Dompet' in t.kol) || !('Status' in t.kol) || !('Ref' in t.kol)) {
+  if (!('Dompet' in t.kol) || !('Status' in t.kol) || !('Ref' in t.kol) || !('Karyawan' in t.kol)) {
     siapkanSheet_(SpreadsheetApp.getActive(), SHEET.KAS);
     t = bacaHeader_(SHEET.KAS);
   }

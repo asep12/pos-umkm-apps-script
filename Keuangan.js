@@ -26,6 +26,7 @@ function laporanKeuangan(token, rentang) {
       detail: jual.detail,
       kas: kumpulkanKas_(luas, tz, true),
       cocokkan: bacaCocokkan_(tz).entri,
+      absen: bacaAbsen_(tz).baris,
     }, r.dari, r.sampai);
   });
 }

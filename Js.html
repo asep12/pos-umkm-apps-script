@@ -516,9 +516,10 @@
     { id: 'kas', grup: 'Transaksi', label: 'Kas', judul: 'Kas & tutup kasir', hp: true },
     { id: 'laporan', grup: 'Laporan & sistem', label: 'Laporan', judul: 'Laporan penjualan', admin: true },
     { id: 'keuangan', grup: 'Laporan & sistem', label: 'Keuangan', judul: 'Keuangan', admin: true },
+    { id: 'karyawan', grup: 'Laporan & sistem', label: 'Karyawan', judul: 'Karyawan, absen & gaji', admin: true },
     { id: 'admin', grup: 'Laporan & sistem', label: 'Admin', judul: 'Pengaturan & pengguna', admin: true },
   ];
-  const LAYAR_ADMIN = ['dashboard', 'item', 'form-item', 'stok', 'laporan', 'keuangan', 'admin'];
+  const LAYAR_ADMIN = ['dashboard', 'item', 'form-item', 'stok', 'laporan', 'keuangan', 'karyawan', 'admin'];
 
   // Ikon garis 24x24 (statis, bukan data pengguna).
   const IKON = {
@@ -531,6 +532,8 @@
     stok: [['path', { d: 'M3 21V9l9-6 9 6v12' }], ['path', { d: 'M7 21v-8h10v8M7 17h10' }]],
     laporan: [['path', { d: 'M3 20h18' }], ['path', { d: 'M6 16v-5M11 16V6M16 16v-8M21 16v-3' }]],
     keuangan: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.7-2.5 1.8 0 2.5 5 1.3 5 3.9 0 1.1-1.1 1.8-2.5 1.8-1.2 0-2.2-.5-2.7-1.3M12 6v2M12 16v2' }]],
+    karyawan: [['circle', { cx: 9, cy: 8, r: 3.2 }], ['path', { d: 'M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1' }],
+      ['circle', { cx: 17.5, cy: 9, r: 2.5 }], ['path', { d: 'M17 14.2a4 4 0 0 1 4 3.8v2' }]],
     admin: [['path', { d: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1' }],
       ['circle', { cx: 15, cy: 6, r: 2 }], ['circle', { cx: 9, cy: 12, r: 2 }], ['circle', { cx: 17, cy: 18, r: 2 }]],
     lainnya: [['circle', { cx: 5, cy: 12, r: 1.3 }], ['circle', { cx: 12, cy: 12, r: 1.3 }], ['circle', { cx: 19, cy: 12, r: 1.3 }]],
@@ -685,6 +688,7 @@
     if (nama === 'nota') bukaNota();
     if (nama === 'laporan') bukaLaporan();
     if (nama === 'keuangan') bukaKeuangan();
+    if (nama === 'karyawan') bukaKaryawan();
     if (nama === 'kas') bukaKas();
     if (nama === 'admin') bukaAdmin();
     window.scrollTo(0, 0);
@@ -1935,6 +1939,7 @@
     kas: () => pindahLayar('kas'),
     bill: () => { pindahLayar('kasir'); bukaDaftarBill(); },
     cocokkan: () => keKeuangan('cocokkan'),
+    karyawan: () => keKaryawan('rekap'),
   };
   function renderPerhatian(daftar) {
     const wadah = $('#db-perhatian');
@@ -2519,7 +2524,8 @@
     bantu.textContent = (o && (KELOMPOK_KAS[o.dataset.kelompok] || {}).bantu) || '';
   }
   function tandaiSegmen(wadah, atribut, nilai) {
-    $$('button', wadah).forEach((b) => {
+    // Selector $$ hanya menerima satu argumen: harus dibatasi ke wadah, kalau tidak semua tombol di halaman ikut diubah.
+    Array.from(wadah.querySelectorAll('button')).forEach((b) => {
       const aktif = b.dataset[atribut] === nilai;
       b.classList.toggle('aktif', aktif);
       b.setAttribute('aria-pressed', String(aktif));
@@ -2715,6 +2721,12 @@
         h('button', { type: 'button', class: 'tombol kecil', text: 'Cocokkan sekarang', onclick: () => pilihTabKeu('cocokkan') })));
     }
 
+    if (rs.gajiBelumDibayar > 0 || rs.kasbonBeredar > 0) {
+      hasil.push(h('div', { class: 'banner no-print', role: 'status' },
+        h('span', { text: [rs.gajiBelumDibayar > 0 ? 'Gaji belum dibayar ' + rupiah(rs.gajiBelumDibayar) : '', rs.kasbonBeredar > 0 ? 'Kasbon karyawan beredar ' + rupiah(rs.kasbonBeredar) : ''].filter(Boolean).join(' · ') + '.' }),
+        h('button', { type: 'button', class: 'tombol kecil', text: 'Buka Karyawan', onclick: () => keKaryawan('rekap') })));
+    }
+
     // 3. Laba rugi
     const bs = lr.penjualanBersih;
     const pct = (n) => (bs > 0 ? angka(Math.round((n / bs) * 1000) / 10) + '%' : '');
@@ -2887,6 +2899,7 @@
     tandaiSegmen($('#kc-jenis'), 'jenis', keuSt.jenis);
     isiKategoriKas($('#kc-kategori'), keuSt.jenis, $('#kc-bantu'), pertahankan ? $('#kc-kategori').value : '');
     $('#kc-dompet-label').textContent = keuSt.jenis === 'Keluar' ? 'Dibayar dari' : 'Masuk ke';
+    perbaruiPeringatanGaji();
   }
   $$('#kc-jenis button').forEach((b) => b.addEventListener('click', () => { keuSt.jenis = b.dataset.jenis; renderJenisCatat(false); }));
   $$('#kc-dompet button').forEach((b) => b.addEventListener('click', () => { keuSt.dompet = b.dataset.dompet; tandaiSegmen($('#kc-dompet'), 'dompet', keuSt.dompet); }));
@@ -3013,7 +3026,9 @@
         $('#modal-batal-kas').hidden = true;
         toast('Catatan ' + sasaran.id + ' dibatalkan.', 'sukses');
         keuSt.basi = true;
-        tampilDaftarKas();
+        karSt.rekap = null;
+        if (layarAktif === 'karyawan') muatKasbon();
+        else tampilDaftarKas();
       } catch (g) {
         tanganiGalat(g, pesan);
       }
@@ -3168,6 +3183,574 @@
       }
     });
   });
+
+  // ======================================================================
+  // Karyawan (Admin): absen harian, rekap & bayar gaji, kasbon, data karyawan
+  // ======================================================================
+  const karSt = {
+    tab: 'absen', siap: false, daftar: null, pengguna: [], adaAbsen: null,
+    tanggal: '', absen: null, kartu: [], kotor: false, seq: 0,
+    preset: 'bulan', dompet: 'Tunai', rekap: null, rentang: null,
+    kbMode: 'kasbon', kbDompet: 'Tunai', saldo: null, bayar: null,
+  };
+  const PRESET_KAR = [['bulan', 'Bulan ini'], ['bulanLalu', 'Bulan lalu'], ['7', '7 hari'], ['30', '30 hari']];
+
+  function keKaryawan(tab) {
+    karSt.tab = tab || karSt.tab;
+    pindahLayar('karyawan');
+  }
+
+  function bukaKaryawan() {
+    if (!karSt.siap) {
+      const hi = hariIniToko();
+      karSt.tanggal = hi;
+      $('#ka-tanggal').max = hi;
+      $('#ka-tanggal').min = geserHari(hi, -400);
+      ['#kr-dari', '#kr-sampai', '#kr-tanggal', '#kb-tanggal'].forEach((s) => { $(s).max = hi; });
+      $('#kr-tanggal').value = hi;
+      $('#kb-tanggal').value = hi;
+      const r = rentangPreset(karSt.preset);
+      $('#kr-dari').value = r.dari;
+      $('#kr-sampai').value = r.sampai;
+      renderPresetKar();
+      tandaiSegmen($('#kr-dompet'), 'dompet', karSt.dompet);
+      karSt.siap = true;
+    }
+    pilihTabKar(karSt.tab);
+  }
+
+  function pilihTabKar(tab) {
+    karSt.tab = tab;
+    $$('#tab-kar button').forEach((b) => {
+      const aktif = b.dataset.tab === tab;
+      b.classList.toggle('aktif', aktif);
+      b.setAttribute('aria-selected', String(aktif));
+    });
+    geserKeTab($('#tab-kar'), $('#tab-kar button.aktif'));
+    $$('[data-kar-isi]').forEach((el) => { el.hidden = el.dataset.karIsi !== tab; });
+    if (tab === 'absen') muatAbsen();
+    if (tab === 'rekap') muatRekap();
+    if (tab === 'kasbon') muatKasbon();
+    if (tab === 'data') muatDataKar();
+  }
+  $$('#tab-kar button').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.tab !== karSt.tab && !(await bolehTinggalkanAbsen())) return;
+    pilihTabKar(b.dataset.tab);
+  }));
+
+  /** Daftar karyawan + akun pengguna yang bisa ditautkan (dimuat sekali; paksa = muat ulang setelah ada perubahan). */
+  async function muatKaryawan(paksa) {
+    if (!karSt.daftar || paksa) {
+      const d = await api('listKaryawan');
+      karSt.daftar = d.baris;
+      karSt.pengguna = d.pengguna;
+      karSt.adaAbsen = d.adaAbsen;
+    }
+    return karSt.daftar;
+  }
+
+  const kosongKaryawan = () => h('div', { class: 'kosong' },
+    h('p', { text: 'Belum ada karyawan. Tambah di tab Data karyawan.' }),
+    h('button', { type: 'button', class: 'tombol utama kecil', text: 'Buka Data karyawan', onclick: () => pilihTabKar('data') }));
+
+  // ---------- Dialog konfirmasi di dalam halaman ----------
+  let selesaiKonfirmKar = null;
+  function konfirmasiKar(judul, isi, labelYa) {
+    return new Promise((selesai) => {
+      $('#judul-konfirm-kar').textContent = judul;
+      $('#isi-konfirm-kar').textContent = isi;
+      $('#konfirm-kar-ya').textContent = labelYa;
+      if (selesaiKonfirmKar) selesaiKonfirmKar(false);
+      selesaiKonfirmKar = selesai;
+      $('#modal-konfirm-kar').hidden = false;
+    });
+  }
+  function akhiriKonfirmKar(jawab) {
+    $('#modal-konfirm-kar').hidden = true;
+    const f = selesaiKonfirmKar;
+    selesaiKonfirmKar = null;
+    if (f) f(jawab);
+  }
+  $('#konfirm-kar-ya').addEventListener('click', () => akhiriKonfirmKar(true));
+  $('#konfirm-kar-batal').addEventListener('click', () => akhiriKonfirmKar(false));
+
+  // ---------- Tab Absen harian ----------
+  async function bolehTinggalkanAbsen() {
+    if (!karSt.kotor || layarAktif !== 'karyawan') return true;
+    const ya = await konfirmasiKar('Absen belum disimpan', 'Perubahan absen hari ini akan dibuang bila Anda pindah. Lanjut pindah?', 'Buang & pindah');
+    if (ya) karSt.kotor = false;
+    return ya;
+  }
+
+  async function gantiHariAbsen(ymd) {
+    const hi = hariIniToko();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) { $('#ka-tanggal').value = karSt.tanggal; return; }
+    if (ymd > hi) { toast('Absen tidak bisa diisi untuk hari yang belum tiba.', 'galat'); $('#ka-tanggal').value = karSt.tanggal; return; }
+    if (ymd === karSt.tanggal) return;
+    if (!(await bolehTinggalkanAbsen())) { $('#ka-tanggal').value = karSt.tanggal; return; }
+    karSt.tanggal = ymd;
+    muatAbsen();
+  }
+  $('#ka-tanggal').addEventListener('change', (e) => gantiHariAbsen(e.target.value));
+  $('#ka-kemarin').addEventListener('click', () => gantiHariAbsen(geserHari(karSt.tanggal, -1)));
+  $('#ka-besok').addEventListener('click', () => gantiHariAbsen(geserHari(karSt.tanggal, 1)));
+  $('#ka-hariini').addEventListener('click', () => gantiHariAbsen(hariIniToko()));
+
+  async function muatAbsen() {
+    const urut = ++karSt.seq;
+    const wadah = $('#ka-isi');
+    const hi = hariIniToko();
+    $('#ka-tanggal').value = karSt.tanggal;
+    $('#ka-label-hari').textContent = tanggalPanjang(karSt.tanggal);
+    $('#ka-besok').disabled = karSt.tanggal >= hi;
+    $('#ka-pesan').textContent = '';
+    $('#ka-bar').hidden = true;
+    wadah.replaceChildren(kerangkaMemuat(3));
+    try {
+      const d = await api('absenHarian', karSt.tanggal);
+      if (urut !== karSt.seq) return;
+      karSt.absen = d;
+      karSt.kotor = false;
+      if (layarAktif === 'karyawan' && karSt.tab === 'absen') renderAbsen(d);
+    } catch (g) {
+      if (urut !== karSt.seq) return;
+      wadah.replaceChildren(galatMuat(g, 'Gagal memuat absen.', muatAbsen));
+    }
+  }
+
+  const teksSesi = (u) => [u.s1 ? 'S1' : '', u.s2 ? 'S2' : ''].filter(Boolean).join(' + ');
+
+  /** Satu kartu absen: kotak S1 & S2, lembur (jam), keterangan, nominal langsung. Mengembalikan {el, data, nominal, terapkanShift}. */
+  function buatKartuAbsen(b, saatBerubah) {
+    const cb1 = h('input', { type: 'checkbox', checked: !!b.s1, 'aria-label': 'S1 ' + b.nama });
+    const cb2 = h('input', { type: 'checkbox', checked: !!b.s2, 'aria-label': 'S2 ' + b.nama });
+    const lembur = h('input', {
+      inputmode: 'decimal', placeholder: '0', autocomplete: 'off', value: b.lembur ? String(b.lembur).replace('.', ',') : '',
+      'aria-label': 'Lembur dalam jam, ' + b.nama,
+    });
+    const ket = h('input', { maxlength: 200, placeholder: 'Keterangan (opsional)', value: b.keterangan || '', 'aria-label': 'Keterangan ' + b.nama });
+    const kotak1 = h('label', { class: 'kotak-sesi' }, cb1, h('span', { text: 'S1' }));
+    const kotak2 = h('label', { class: 'kotak-sesi' }, cb2, h('span', { text: 'S2' }));
+    const nilaiNominal = h('b', { text: rupiah(b.nominal) });
+    const el = h('div', { class: 'kartu-absen' },
+      h('div', { class: 'ka-kepala' }, h('b', { text: b.nama }),
+        b.dariShift ? lencanaTeks('berubah', 'Shift kasir: ' + (teksSesi(b.dariShift) || 'tidak ada')) : null,
+        b.tersimpan ? lencanaTeks('lunas', 'Tersimpan') : null,
+        !b.aktif ? lencanaTeks('nonaktif', 'Nonaktif') : null,
+        h('small', { class: 'bantu', style: 'margin:0', text: 'Tarif S1 ' + angka(b.tarif.s1) + ' · S2 ' + angka(b.tarif.s2) + ' · lembur ' + angka(b.tarif.lembur) + '/jam' })),
+      h('div', { class: 'ka-sesi' }, kotak1, kotak2,
+        h('label', { class: 'ka-lembur' }, h('span', { class: 'label-foto', text: 'Lembur (jam)' }), lembur)),
+      h('label', null, h('span', { class: 'label-foto', text: 'Keterangan' }), ket),
+      h('div', { class: 'ka-nominal' }, h('span', { text: 'Gaji hari ini' }), nilaiNominal));
+
+    const jamLembur = () => { const n = parseQty(lembur.value || '0'); return n; };
+    const nominal = () => {
+      const l = Number.isFinite(jamLembur()) ? jamLembur() : 0;
+      const sama = b.tersimpan && b.s1 === (cb1.checked ? 1 : 0) && b.s2 === (cb2.checked ? 1 : 0) && Math.abs(b.lembur - l) < 1e-9;
+      return sama ? b.nominal : bulatUang((cb1.checked ? b.tarif.s1 : 0) + (cb2.checked ? b.tarif.s2 : 0) + l * b.tarif.lembur);
+    };
+    const berubah = () => (cb1.checked ? 1 : 0) !== b.s1 || (cb2.checked ? 1 : 0) !== b.s2 || Math.abs((Number.isFinite(jamLembur()) ? jamLembur() : 0) - b.lembur) > 1e-9
+      || ket.value.trim() !== (b.keterangan || '');
+    const segarkan = () => {
+      kotak1.classList.toggle('aktif', cb1.checked);
+      kotak2.classList.toggle('aktif', cb2.checked);
+      nilaiNominal.textContent = rupiah(nominal());
+      el.classList.toggle('berubah', berubah());
+      saatBerubah();
+    };
+    [cb1, cb2].forEach((c) => c.addEventListener('change', segarkan));
+    [lembur, ket].forEach((c) => c.addEventListener('input', segarkan));
+    kotak1.classList.toggle('aktif', cb1.checked);
+    kotak2.classList.toggle('aktif', cb2.checked);
+    return {
+      el: el, nominal: nominal, berubah: berubah, lemburInput: lembur, nama: b.nama,
+      data: () => ({ karyawan: b.karyawan, s1: cb1.checked ? 1 : 0, s2: cb2.checked ? 1 : 0, lembur: jamLembur(), keterangan: ket.value.trim() }),
+      terapkanShift: () => {
+        if (!b.dariShift) return false;
+        cb1.checked = !!b.dariShift.s1;
+        cb2.checked = !!b.dariShift.s2;
+        segarkan();
+        return true;
+      },
+    };
+  }
+
+  function renderAbsen(d) {
+    const wadah = $('#ka-isi');
+    karSt.kartu = [];
+    if (!d.baris.length) {
+      $('#ka-bar').hidden = true;
+      wadah.replaceChildren(kosongKaryawan());
+      return;
+    }
+    const perbaruiTotal = () => {
+      $('#ka-total').textContent = rupiah(karSt.kartu.reduce((s, k) => s + k.nominal(), 0));
+      karSt.kotor = karSt.kartu.some((k) => k.berubah());
+    };
+    karSt.kartu = d.baris.map((b) => buatKartuAbsen(b, perbaruiTotal));
+    wadah.replaceChildren(h('div', { class: 'daftar-absen' }, ...karSt.kartu.map((k) => k.el)));
+    $('#ka-bar').hidden = false;
+    perbaruiTotal();
+  }
+
+  $('#ka-dari-shift').addEventListener('click', () => {
+    const terisi = karSt.kartu.filter((k) => k.terapkanShift()).length;
+    if (!karSt.kartu.length) { toast('Belum ada karyawan untuk diisi.', 'galat'); return; }
+    if (!terisi) {
+      toast('Tidak ada shift kasir pada hari ini untuk karyawan yang tertaut ke akun kasir.', 'galat');
+      return;
+    }
+    toast('Terisi dari shift kasir untuk ' + terisi + ' karyawan. Periksa lalu ketuk Simpan absen.', 'sukses');
+  });
+
+  $('#ka-simpan').addEventListener('click', (e) => {
+    const pesan = $('#ka-pesan');
+    pesan.textContent = '';
+    for (const k of karSt.kartu) {
+      const l = k.data().lembur;
+      if (!Number.isFinite(l) || l < 0 || l > 24) { galatKolom(pesan, k.lemburInput, 'Lembur ' + k.nama + ' harus antara 0 dan 24 jam.'); return; }
+    }
+    const tanggal = karSt.tanggal;
+    denganTombol(e.currentTarget, 'Menyimpan…', async () => {
+      try {
+        const r = await api('simpanAbsen', tanggal, karSt.kartu.map((k) => k.data()));
+        toast('Absen ' + tglPendek(tanggal) + ' tersimpan. Total gaji ' + rupiah(r.total) + '.', 'sukses');
+        karSt.absen = r;
+        karSt.adaAbsen = true;
+        karSt.rekap = null;
+        keuSt.basi = true;
+        if (tanggal === karSt.tanggal) renderAbsen(r);
+      } catch (g) {
+        tanganiGalat(g, pesan);
+      }
+    });
+  });
+
+  // ---------- Tab Rekap gaji ----------
+  function renderPresetKar() {
+    $('#kr-preset').replaceChildren(...PRESET_KAR.map((p) => h('button', {
+      type: 'button', class: 'chip' + (karSt.preset === p[0] ? ' aktif' : ''), text: p[1],
+      onclick: () => {
+        karSt.preset = p[0];
+        const r = rentangPreset(p[0]);
+        $('#kr-dari').value = r.dari;
+        $('#kr-sampai').value = r.sampai;
+        renderPresetKar();
+        muatRekap();
+      },
+    })));
+  }
+  $$('#kr-dompet button').forEach((b) => b.addEventListener('click', () => { karSt.dompet = b.dataset.dompet; tandaiSegmen($('#kr-dompet'), 'dompet', karSt.dompet); }));
+  $('#kr-tampil').addEventListener('click', () => { karSt.preset = ''; renderPresetKar(); muatRekap(); });
+  ['#kr-dari', '#kr-sampai'].forEach((s) => $(s).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#kr-tampil').click(); }));
+
+  async function muatRekap() {
+    const pesan = $('#kr-pesan');
+    pesan.textContent = '';
+    const dari = $('#kr-dari').value;
+    const sampai = $('#kr-sampai').value;
+    const ymd = /^\d{4}-\d{2}-\d{2}$/;
+    if (!ymd.test(dari)) { galatKolom(pesan, $('#kr-dari'), 'Isi tanggal "Dari".'); return; }
+    if (!ymd.test(sampai)) { galatKolom(pesan, $('#kr-sampai'), 'Isi tanggal "Sampai".'); return; }
+    if (dari > sampai) { galatKolom(pesan, $('#kr-dari'), 'Tanggal "Dari" harus sebelum "Sampai".'); return; }
+    if (hariAntara(dari, sampai) > 366) { galatKolom(pesan, $('#kr-dari'), 'Periode terlalu panjang. Maksimal 366 hari.'); return; }
+    const urut = ++karSt.seq;
+    $('#kr-isi').replaceChildren(kerangkaMemuat(4));
+    try {
+      const d = await api('rekapGaji', { dari: dari, sampai: sampai });
+      if (urut !== karSt.seq) return;
+      karSt.rekap = d;
+      if (layarAktif === 'karyawan' && karSt.tab === 'rekap') renderRekap(d);
+    } catch (g) {
+      if (urut !== karSt.seq) return;
+      $('#kr-isi').replaceChildren(galatMuat(g, 'Gagal memuat rekap gaji.', muatRekap));
+    }
+  }
+
+  const teksAbsen = (b) => 'S1 ' + angka(b.s1) + ' · S2 ' + angka(b.s2) + ' · lembur ' + angka(b.lembur) + ' jam';
+
+  function renderRekap(d) {
+    if (!d.adaKaryawan) { $('#kr-isi').replaceChildren(kosongKaryawan()); return; }
+    const t = d.total;
+    const perluDibayar = d.baris.reduce((s, b) => s + Math.max(0, b.dibayarBersih), 0);
+    const statusBaris = (b) => {
+      if (b.dibayarBersih > 0 || (b.potongKasbon > 0 && b.dibayarBersih === 0)) return lencanaTeks('belum', 'Belum dibayar');
+      if (b.dibayarBersih < 0) return lencanaTeks('kelebihan', 'Kelebihan bayar');
+      return b.gaji > 0 ? lencanaTeks('lunas', 'Lunas') : '';
+    };
+    const aksiBayar = (b) => (b.dibayarBersih > 0 || b.potongKasbon > 0
+      ? h('button', { type: 'button', class: 'tombol kecil utama', text: 'Bayar', 'aria-label': 'Bayar gaji ' + b.nama, onclick: () => bukaBayarGaji(b, d) })
+      : '');
+    const kolom = [
+      { judul: 'Karyawan', peran: 'judul' }, { judul: 'Status', peran: 'lencana' }, { judul: 'Gaji', kanan: true }, { judul: 'Sudah dibayar', kanan: true }, { judul: 'Kasbon', kanan: true },
+      { judul: 'Potong kasbon', kanan: true }, { judul: 'Dibayar bersih', kanan: true }, { judul: 'Aksi', peran: 'aksi' },
+    ];
+    const isi = [
+      h('div', { class: 'kpi-grid' },
+        kartuKpi('Gaji periode ini', rupiah(t.gaji), 'dari absen ' + tglPendek(d.dari) + ' s.d. ' + tglPendek(d.sampai)),
+        kartuKpi('Sudah dibayar', rupiah(t.sudahDibayar), 'termasuk potong kasbon lewat gaji'),
+        kartuKpi('Perlu dibayar', rupiah(perluDibayar), 'bersih setelah potong kasbon'),
+        kartuKpi('Kasbon beredar', rupiah(t.kasbon), 'belum dikembalikan')),
+      h('section', { class: 'kartu' },
+        h('div', { class: 'kepala-kartu' }, h('h2', { text: 'Gaji per karyawan' }), h('small', { text: 'ketuk Bayar untuk melihat rincian' })),
+        ...tabelResponsif(kolom, d.baris.map((b) => ({
+          sel: [() => h('span', null, b.nama, h('small', { class: 'sub-absen', text: teksAbsen(b) })), () => statusBaris(b), rupiah(b.gaji), rupiah(b.sudahDibayar), rupiah(b.kasbon),
+            rupiah(b.potongKasbon), b.dibayarBersih < 0 ? '−' + rupiah(-b.dibayarBersih) : rupiah(b.dibayarBersih), () => aksiBayar(b)],
+        })), ['Total', '', rupiah(t.gaji), rupiah(t.sudahDibayar), rupiah(t.kasbon), rupiah(t.potongKasbon), rupiah(t.dibayarBersih), '']),
+        h('p', { class: 'bantu', style: 'margin:10px 0 0', text: 'Gaji dihitung dari absen. Kasbon dipotong otomatis saat Bayar, paling banyak sebesar gaji yang tersisa.' })),
+    ];
+    $('#kr-isi').replaceChildren(...isi);
+  }
+
+  // Dialog Bayar: rincian lalu konfirmasi; server menghitung ulang sehingga tidak ada pembayaran ganda.
+  function bukaBayarGaji(b, d) {
+    karSt.bayar = { b: b, dari: d.dari, sampai: d.sampai };
+    const tanggal = $('#kr-tanggal').value || hariIniToko();
+    $('#judul-bayar-gaji').textContent = 'Bayar gaji ' + b.nama;
+    $('#bg-info').textContent = 'Periode ' + tglPendek(d.dari) + ' s.d. ' + tglPendek(d.sampai) + '.';
+    const baris = [['Gaji periode ini', rupiah(b.gaji)], ['Sudah dibayar', '−' + rupiah(b.sudahDibayar)], ['Sisa gaji', rupiah(b.sisaGaji)]];
+    if (b.potongKasbon > 0) baris.push(['Potong kasbon', '−' + rupiah(b.potongKasbon)]);
+    const rincian = baris.map((r) => [h('dt', { text: r[0] }), h('dd', { text: r[1] })]).flat();
+    rincian.push(h('dt', { class: 'total', text: 'Dibayar bersih' }), h('dd', { class: 'total', text: rupiah(Math.max(0, b.dibayarBersih)) }));
+    $('#bg-rincian').replaceChildren(...rincian);
+    $('#bg-catatan').textContent = (b.dibayarBersih > 0 ? 'Dibayar dari ' + (karSt.dompet === 'Bank' ? 'bank / rekening' : 'tunai (laci)') + ' pada ' + tglPendek(tanggal) + '. ' : '')
+      + (b.potongKasbon > 0 ? 'Kasbon yang dipotong dicatat sebagai pengembalian lewat gaji, tanpa uang bergerak.' : '');
+    $('#bg-ya').textContent = b.dibayarBersih > 0 ? 'Bayar ' + rupiah(b.dibayarBersih) : 'Catat potong kasbon';
+    $('#bg-pesan').textContent = '';
+    $('#modal-bayar-gaji').hidden = false;
+  }
+  $('#tutup-bayar-gaji').addEventListener('click', () => { $('#modal-bayar-gaji').hidden = true; });
+  $('#bg-ya').addEventListener('click', (e) => {
+    const p = karSt.bayar;
+    if (!p) return;
+    const tanggal = $('#kr-tanggal').value || hariIniToko();
+    const pesan = $('#bg-pesan');
+    pesan.textContent = '';
+    if (tanggal > hariIniToko()) { pesan.textContent = 'Tanggal bayar tidak boleh lebih dari hari ini.'; return; }
+    denganTombol(e.currentTarget, 'Memproses…', async () => {
+      try {
+        const r = await api('bayarGajiPeriode', { karyawan: p.b.karyawan, dari: p.dari, sampai: p.sampai, tanggal: tanggal, dompet: karSt.dompet });
+        $('#modal-bayar-gaji').hidden = true;
+        toast(r.pesan, r.ditulis ? 'sukses' : '');
+        karSt.saldo = null;
+        keuSt.basi = true;
+        muatRekap();
+      } catch (g) {
+        tanganiGalat(g, pesan);
+      }
+    });
+  });
+
+  // ---------- Tab Kasbon ----------
+  const BANTU_KASBON = {
+    kasbon: 'Kasbon adalah pinjaman ke karyawan: uang keluar, bukan biaya, dan dicatat sebagai piutang sampai dikembalikan.',
+    kembali: 'Karyawan mengembalikan kasbon dengan uang. Kasbon yang dipotong dari gaji diatur otomatis lewat tombol Bayar di Rekap gaji.',
+  };
+
+  async function muatKasbon() {
+    const urut = ++karSt.seq;
+    $('#kb-saldo').replaceChildren(kerangkaMemuat(3));
+    $('#kb-riwayat').replaceChildren();
+    $('#kb-pesan').textContent = '';
+    try {
+      await muatKaryawan();
+      const d = await api('saldoKasbon');
+      if (urut !== karSt.seq) return;
+      karSt.saldo = d;
+      if (layarAktif === 'karyawan' && karSt.tab === 'kasbon') renderKasbon(d);
+    } catch (g) {
+      if (urut !== karSt.seq) return;
+      $('#kb-saldo').replaceChildren(galatMuat(g, 'Gagal memuat kasbon.', muatKasbon));
+    }
+  }
+
+  function renderModeKasbon() {
+    tandaiSegmen($('#kb-mode'), 'mode', karSt.kbMode);
+    $('#kb-bantu').textContent = BANTU_KASBON[karSt.kbMode];
+    $('#kb-dompet-label').textContent = karSt.kbMode === 'kasbon' ? 'Dibayar dari' : 'Masuk ke';
+    tandaiSegmen($('#kb-dompet'), 'dompet', karSt.kbDompet);
+    const sel = $('#kb-karyawan');
+    const dipilih = sel.value;
+    const saldo = {};
+    ((karSt.saldo && karSt.saldo.baris) || []).forEach((b) => { saldo[b.karyawan] = b.saldo; });
+    const daftar = (karSt.daftar || []).filter((k) => (karSt.kbMode === 'kasbon' ? k.aktif : (saldo[k.id] || 0) > 0));
+    sel.replaceChildren(...(daftar.length
+      ? daftar.map((k) => h('option', { value: k.id, text: k.nama + (karSt.kbMode === 'kembali' ? ' (sisa ' + rupiah(saldo[k.id]) + ')' : '') }))
+      : [h('option', { value: '', text: karSt.kbMode === 'kasbon' ? 'Belum ada karyawan aktif' : 'Tidak ada kasbon yang belum dikembalikan' })]));
+    if (daftar.some((k) => k.id === dipilih)) sel.value = dipilih;
+    sel.disabled = !daftar.length;
+  }
+  $$('#kb-mode button').forEach((b) => b.addEventListener('click', () => { karSt.kbMode = b.dataset.mode; renderModeKasbon(); }));
+  $$('#kb-dompet button').forEach((b) => b.addEventListener('click', () => { karSt.kbDompet = b.dataset.dompet; tandaiSegmen($('#kb-dompet'), 'dompet', karSt.kbDompet); }));
+  $('#kb-jumlah').addEventListener('input', formatInputUang);
+
+  function renderKasbon(d) {
+    renderModeKasbon();
+    if (!karSt.daftar || !karSt.daftar.length) {
+      $('#kb-saldo').replaceChildren(kosongKaryawan());
+      $('#kb-riwayat').replaceChildren();
+      return;
+    }
+    isiWadah($('#kb-saldo'), tabelResponsif(
+      [{ judul: 'Karyawan', peran: 'judul' }, { judul: 'Diberi', kanan: true }, { judul: 'Dikembalikan', kanan: true }, { judul: 'Saldo', kanan: true }],
+      d.baris.map((b) => ({ sel: [b.nama, rupiah(b.diberi), rupiah(b.kembali), rupiah(b.saldo)] })),
+      ['Total', rupiah(d.total.diberi), rupiah(d.total.kembali), rupiah(d.total.saldo)]));
+    if (!d.riwayat.length) {
+      $('#kb-riwayat').replaceChildren(h('p', { class: 'bantu', style: 'margin:0', text: 'Belum ada catatan kasbon.' }));
+      return;
+    }
+    const aksiBatal = (r) => () => (r.status === 'Batal' ? lencanaTeks('dibatalkan', 'Dibatalkan')
+      : h('button', { type: 'button', class: 'tombol kecil bahaya', text: 'Batalkan', 'aria-label': 'Batalkan catatan ' + r.id + ' ' + r.nama, onclick: () => bukaBatalKas(r) }));
+    isiWadah($('#kb-riwayat'), tabelResponsif(
+      [{ judul: 'Tanggal', peran: 'judul' }, { judul: 'Karyawan' }, { judul: 'Jenis' }, { judul: 'Cara' }, { judul: 'Keterangan', kelas: 'ket' },
+        { judul: 'Jumlah', kanan: true }, { judul: 'Aksi', peran: 'aksi' }],
+      d.riwayat.map((r) => ({
+        kelas: r.status === 'Batal' ? 'dibatalkan' : null,
+        sel: [tglPendek(r.tanggal), r.nama, r.kelompok === 'KASBON' ? 'Kasbon' : 'Dikembalikan', r.dompet === 'Potong gaji' ? 'Potong gaji' : r.dompet,
+          r.keterangan || '', (r.jenis === 'Masuk' ? '+' : '−') + rupiah(r.jumlah), aksiBatal(r)],
+      }))));
+  }
+
+  $('#form-kasbon').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pesan = $('#kb-pesan');
+    pesan.textContent = '';
+    const karyawan = $('#kb-karyawan').value;
+    const jumlah = parseUang($('#kb-jumlah').value);
+    const tanggal = $('#kb-tanggal').value;
+    if (!karyawan) { galatKolom(pesan, $('#kb-karyawan'), karSt.kbMode === 'kasbon' ? 'Pilih karyawannya dulu.' : 'Tidak ada kasbon yang bisa dikembalikan.'); return; }
+    if (!jumlah) { galatKolom(pesan, $('#kb-jumlah'), 'Isi jumlah lebih dari 0.'); return; }
+    if (!tanggal) { galatKolom(pesan, $('#kb-tanggal'), 'Pilih tanggalnya.'); return; }
+    if (tanggal > hariIniToko()) { galatKolom(pesan, $('#kb-tanggal'), 'Tanggal tidak boleh lebih dari hari ini.'); return; }
+    const mode = karSt.kbMode;
+    const data = { karyawan: karyawan, jumlah: jumlah, tanggal: tanggal, dompet: karSt.kbDompet, keterangan: $('#kb-ket').value.trim() };
+    if (mode === 'kembali') data.cara = 'TUNAI';
+    denganTombol(e.submitter || $('#form-kasbon button[type=submit]'), 'Menyimpan…', async () => {
+      try {
+        const r = await api(mode === 'kasbon' ? 'kasbon' : 'kasbonKembali', data);
+        toast((mode === 'kasbon' ? 'Kasbon ' : 'Pengembalian ') + rupiah(jumlah) + ' untuk ' + r.nama + ' dicatat. Sisa kasbon ' + rupiah(r.kasbonSaldo) + '.', 'sukses');
+        $('#kb-jumlah').value = '';
+        $('#kb-ket').value = '';
+        keuSt.basi = true;
+        karSt.rekap = null;
+        muatKasbon();
+      } catch (g) {
+        tanganiGalat(g, pesan);
+      }
+    });
+  });
+
+  // ---------- Tab Data karyawan ----------
+  async function muatDataKar() {
+    const urut = ++karSt.seq;
+    $('#kar-daftar').replaceChildren(kerangkaMemuat(3));
+    try {
+      await muatKaryawan(true);
+      if (urut !== karSt.seq) return;
+      if (layarAktif === 'karyawan' && karSt.tab === 'data') renderDataKar();
+    } catch (g) {
+      if (urut !== karSt.seq) return;
+      $('#kar-daftar').replaceChildren(galatMuat(g, 'Gagal memuat data karyawan.', muatDataKar));
+    }
+  }
+
+  function renderDataKar() {
+    if (!karSt.daftar.length) {
+      $('#kar-daftar').replaceChildren(h('div', { class: 'kosong' }, h('p', { text: 'Belum ada karyawan. Ketuk "Tambah karyawan" untuk memulai.' })));
+      return;
+    }
+    const aksi = (k) => () => h('span', { class: 'baris-aksi', style: 'margin:0' },
+      h('button', { type: 'button', class: 'tombol kecil', text: 'Ubah', 'aria-label': 'Ubah ' + k.nama, onclick: () => bukaFormKaryawan(k) }),
+      h('button', { type: 'button', class: 'tombol kecil bahaya', text: 'Hapus', 'aria-label': 'Hapus ' + k.nama, onclick: () => hapusKar(k) }));
+    isiWadah($('#kar-daftar'), tabelResponsif(
+      [{ judul: 'Nama', peran: 'judul' }, { judul: 'Status', peran: 'lencana' }, { judul: 'Akun kasir' }, { judul: 'Tarif S1', kanan: true }, { judul: 'Tarif S2', kanan: true },
+        { judul: 'Lembur/jam', kanan: true }, { judul: 'Aksi', peran: 'aksi' }],
+      karSt.daftar.map((k) => ({
+        kelas: k.aktif ? null : 'dibatalkan',
+        sel: [k.nama, () => (k.aktif ? lencanaTeks('lunas', 'Aktif') : lencanaTeks('nonaktif', 'Nonaktif')), k.username ? (k.namaAkun || k.username) : 'Tidak tertaut',
+          rupiah(k.tarifS1), rupiah(k.tarifS2), rupiah(k.tarifLembur), aksi(k)],
+      }))));
+  }
+
+  let karUbah = null;
+  function bukaFormKaryawan(k) {
+    karUbah = k || null;
+    $('#judul-karyawan').textContent = k ? 'Ubah karyawan' : 'Karyawan baru';
+    $('#kk-nama').value = k ? k.nama : '';
+    $('#kk-s1').value = k && k.tarifS1 ? angka(k.tarifS1) : '';
+    $('#kk-s2').value = k && k.tarifS2 ? angka(k.tarifS2) : '';
+    $('#kk-lembur').value = k && k.tarifLembur ? angka(k.tarifLembur) : '';
+    $('#kk-aktif').checked = k ? k.aktif : true;
+    const terpakai = {};
+    karSt.daftar.forEach((x) => { if (x.username && (!k || x.id !== k.id)) terpakai[x.username] = true; });
+    const akun = karSt.pengguna.filter((p) => !terpakai[p.username]);
+    $('#kk-akun').replaceChildren(h('option', { value: '', text: 'Tanpa akun' }),
+      ...akun.map((p) => h('option', { value: p.username, text: p.nama + ' (' + p.username + ')' })));
+    $('#kk-akun').value = k && k.username && akun.some((p) => p.username === k.username) ? k.username : '';
+    $('#kk-pesan').textContent = '';
+    $('#modal-karyawan').hidden = false;
+    $('#kk-nama').focus();
+  }
+  $('#kd-tambah-kar').addEventListener('click', async () => {
+    try {
+      await muatKaryawan();
+      bukaFormKaryawan(null);
+    } catch (g) {
+      tanganiGalat(g);
+    }
+  });
+  $('#tutup-karyawan').addEventListener('click', () => { $('#modal-karyawan').hidden = true; });
+  ['#kk-s1', '#kk-s2', '#kk-lembur'].forEach((s) => $(s).addEventListener('input', formatInputUang));
+
+  $('#form-karyawan').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pesan = $('#kk-pesan');
+    pesan.textContent = '';
+    const nama = $('#kk-nama').value.trim();
+    if (!nama) { galatKolom(pesan, $('#kk-nama'), 'Isi nama karyawan.'); return; }
+    const data = {
+      nama: nama, username: $('#kk-akun').value, tarifS1: parseUang($('#kk-s1').value), tarifS2: parseUang($('#kk-s2').value),
+      tarifLembur: parseUang($('#kk-lembur').value), aktif: $('#kk-aktif').checked,
+    };
+    if (karUbah) data.id = karUbah.id;
+    denganTombol(e.submitter || $('#form-karyawan button[type=submit]'), 'Menyimpan…', async () => {
+      try {
+        await api('simpanKaryawan', data);
+        $('#modal-karyawan').hidden = true;
+        toast(karUbah ? 'Data ' + nama + ' diperbarui.' : nama + ' ditambahkan.', 'sukses');
+        karSt.absen = null;
+        karSt.rekap = null;
+        await muatDataKar();
+      } catch (g) {
+        tanganiGalat(g, pesan);
+      }
+    });
+  });
+
+  async function hapusKar(k) {
+    const ya = await konfirmasiKar('Hapus ' + k.nama + '?',
+      'Bila sudah punya absen atau kasbon, ' + k.nama + ' hanya dinonaktifkan agar laporan lama tetap benar.', 'Hapus');
+    if (!ya) return;
+    try {
+      const r = await api('hapusKaryawan', k.id);
+      toast(r.pesan, 'sukses');
+      karSt.absen = null;
+      karSt.rekap = null;
+      muatDataKar();
+    } catch (g) {
+      tanganiGalat(g);
+    }
+  }
+
+  // ---------- Peringatan di form Catat (Keuangan): gaji dari absen jangan dicatat dua kali ----------
+  async function perbaruiPeringatanGaji() {
+    const gaji = keuSt.jenis === 'Keluar' && /^Gaji/.test($('#kc-kategori').value);
+    if (gaji && karSt.adaAbsen === null) {
+      try { karSt.adaAbsen = (await api('listKaryawan')).adaAbsen; } catch (g) { karSt.adaAbsen = false; }
+    }
+    $('#kc-peringatan-gaji').hidden = !(gaji && karSt.adaAbsen);
+  }
+  $('#kc-kategori').addEventListener('change', perbaruiPeringatanGaji);
 
   // ======================================================================
   // Printer struk per perangkat: dialog cetak browser atau RawBT (printer thermal Bluetooth)

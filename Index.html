@@ -617,6 +617,7 @@
             </div>
             <label>Kategori <select id="kc-kategori"></select></label>
             <p id="kc-bantu" class="bantu info-kelompok"></p>
+            <p id="kc-peringatan-gaji" class="bantu peringatan-gaji" role="note" hidden>Gaji dari absen dibayar lewat menu Karyawan agar tidak terhitung dua kali.</p>
             <div class="dua-kolom">
               <label>Jumlah <input id="kc-jumlah" inputmode="numeric" placeholder="0"></label>
               <label>Tanggal <input id="kc-tanggal" type="date"></label>
@@ -685,6 +686,107 @@
             <button class="tombol utama besar" type="submit">Simpan saldo awal</button>
             <p id="sa-pesan" class="pesan-galat" role="alert"></p>
           </form>
+        </div>
+      </section>
+
+      <!-- ================= LAYAR KARYAWAN (Admin): absen, gaji, kasbon, data ================= -->
+      <section data-layar="karyawan" class="layar" hidden>
+        <div id="tab-kar" class="tab-baris no-print" role="tablist" aria-label="Bagian karyawan">
+          <button type="button" role="tab" data-tab="absen" class="aktif">Absen harian</button>
+          <button type="button" role="tab" data-tab="rekap">Rekap gaji</button>
+          <button type="button" role="tab" data-tab="kasbon">Kasbon</button>
+          <button type="button" role="tab" data-tab="data">Data karyawan</button>
+        </div>
+
+        <!-- Tab: Absen harian -->
+        <div data-kar-isi="absen">
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Absen harian</h2><small id="ka-label-hari"></small></div>
+            <div class="nav-hari" role="group" aria-label="Pilih hari">
+              <button id="ka-kemarin" type="button" class="tombol" aria-label="Hari sebelumnya">‹</button>
+              <input id="ka-tanggal" type="date" aria-label="Tanggal absen">
+              <button id="ka-besok" type="button" class="tombol" aria-label="Hari berikutnya">›</button>
+              <button id="ka-hariini" type="button" class="tombol">Hari ini</button>
+            </div>
+            <div class="aksi-absen">
+              <button id="ka-dari-shift" type="button" class="tombol">Isi dari shift kasir</button>
+              <p class="bantu">Shift dibuka sebelum jam 14.00 dihitung S1, sesudahnya S2. Hanya untuk karyawan yang tertaut ke akun kasir.</p>
+            </div>
+          </div>
+          <div id="ka-isi"></div>
+          <div id="ka-bar" class="bar-absen" hidden>
+            <div class="total-absen"><small>Total gaji hari ini</small><b id="ka-total">Rp 0</b></div>
+            <button id="ka-simpan" type="button" class="tombol utama besar">Simpan absen</button>
+          </div>
+          <p id="ka-pesan" class="pesan-galat" role="alert"></p>
+        </div>
+
+        <!-- Tab: Rekap gaji -->
+        <div data-kar-isi="rekap" hidden>
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Rekap gaji</h2></div>
+            <div id="kr-preset" class="chip-baris" role="group" aria-label="Periode cepat"></div>
+            <div class="kontrol-laporan">
+              <label>Dari <input id="kr-dari" type="date"></label>
+              <label>Sampai <input id="kr-sampai" type="date"></label>
+              <button id="kr-tampil" class="tombol utama" type="button">Tampilkan</button>
+            </div>
+            <div class="dua-kolom kr-bayar">
+              <div>
+                <span id="kr-dompet-label" class="label-foto">Dibayar dari</span>
+                <div id="kr-dompet" class="segmen dua" role="group" aria-labelledby="kr-dompet-label">
+                  <button type="button" data-dompet="Tunai">Tunai (laci)</button>
+                  <button type="button" data-dompet="Bank">Bank / rekening</button>
+                </div>
+              </div>
+              <label>Tanggal bayar <input id="kr-tanggal" type="date"></label>
+            </div>
+            <p id="kr-pesan" class="pesan-galat" role="alert"></p>
+          </div>
+          <div id="kr-isi"></div>
+        </div>
+
+        <!-- Tab: Kasbon -->
+        <div data-kar-isi="kasbon" hidden>
+          <form id="form-kasbon" class="kartu" autocomplete="off" novalidate>
+            <div class="kepala-kartu"><h2>Catat kasbon</h2></div>
+            <div id="kb-mode" class="segmen dua" role="group" aria-label="Jenis catatan kasbon">
+              <button type="button" data-mode="kasbon">Beri kasbon</button>
+              <button type="button" data-mode="kembali">Kasbon dikembalikan</button>
+            </div>
+            <p id="kb-bantu" class="bantu"></p>
+            <label>Karyawan <select id="kb-karyawan"></select></label>
+            <div class="dua-kolom">
+              <label>Jumlah <input id="kb-jumlah" inputmode="numeric" placeholder="0"></label>
+              <label>Tanggal <input id="kb-tanggal" type="date"></label>
+            </div>
+            <span id="kb-dompet-label" class="label-foto">Dibayar dari</span>
+            <div id="kb-dompet" class="segmen dua" role="group" aria-labelledby="kb-dompet-label">
+              <button type="button" data-dompet="Tunai">Tunai (laci)</button>
+              <button type="button" data-dompet="Bank">Bank / rekening</button>
+            </div>
+            <label>Keterangan (opsional) <input id="kb-ket" maxlength="150" placeholder="mis. untuk biaya berobat"></label>
+            <button class="tombol utama besar" type="submit">Simpan</button>
+            <p id="kb-pesan" class="pesan-galat" role="alert"></p>
+          </form>
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Saldo kasbon</h2><small>yang belum dikembalikan</small></div>
+            <div id="kb-saldo"></div>
+          </div>
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Riwayat kasbon</h2><small>40 catatan terakhir</small></div>
+            <div id="kb-riwayat"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Data karyawan -->
+        <div data-kar-isi="data" hidden>
+          <div class="kartu">
+            <div class="kepala-kartu"><h2>Data karyawan</h2>
+              <button id="kd-tambah-kar" type="button" class="tombol utama kecil">Tambah karyawan</button></div>
+            <p class="bantu" style="margin-top:0">Tarif dipakai saat absen disimpan. Mengubah tarif tidak mengubah absen yang sudah tersimpan.</p>
+            <div id="kar-daftar"></div>
+          </div>
         </div>
       </section>
     </main>
@@ -835,6 +937,54 @@
       <button class="tombol bahaya besar" type="submit">Batalkan catatan</button>
       <p id="batal-kas-pesan" class="pesan-galat" role="alert"></p>
     </form>
+  </div>
+
+  <!-- ================= MODAL KARYAWAN ================= -->
+  <div id="modal-karyawan" class="modal" hidden>
+    <form id="form-karyawan" class="isi-modal" role="dialog" aria-modal="true" aria-labelledby="judul-karyawan" autocomplete="off" novalidate>
+      <div class="kepala-modal">
+        <h2 id="judul-karyawan">Karyawan baru</h2>
+        <button id="tutup-karyawan" class="tombol ikon teks" type="button" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <label>Nama <input id="kk-nama" maxlength="60"></label>
+      <label>Akun kasir (opsional) <select id="kk-akun"></select></label>
+      <p class="bantu">Menautkan ke akun kasir memungkinkan absen diisi dari shift kasir.</p>
+      <div class="dua-kolom">
+        <label>Tarif S1 <input id="kk-s1" inputmode="numeric" placeholder="0"></label>
+        <label>Tarif S2 <input id="kk-s2" inputmode="numeric" placeholder="0"></label>
+      </div>
+      <label>Tarif lembur per jam <input id="kk-lembur" inputmode="numeric" placeholder="0"></label>
+      <label class="centang"><input id="kk-aktif" type="checkbox" checked> Aktif (muncul di absen)</label>
+      <button class="tombol utama besar" type="submit">Simpan</button>
+      <p id="kk-pesan" class="pesan-galat" role="alert"></p>
+    </form>
+  </div>
+
+  <!-- ================= MODAL BAYAR GAJI ================= -->
+  <div id="modal-bayar-gaji" class="modal" hidden>
+    <div class="isi-modal" role="dialog" aria-modal="true" aria-labelledby="judul-bayar-gaji">
+      <div class="kepala-modal">
+        <h2 id="judul-bayar-gaji">Bayar gaji</h2>
+        <button id="tutup-bayar-gaji" class="tombol ikon teks" type="button" aria-label="Tutup"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p id="bg-info" class="bantu" style="margin-top:0"></p>
+      <dl id="bg-rincian" class="rincian-gaji"></dl>
+      <p id="bg-catatan" class="bantu"></p>
+      <button id="bg-ya" class="tombol utama besar" type="button">Bayar sekarang</button>
+      <p id="bg-pesan" class="pesan-galat" role="alert"></p>
+    </div>
+  </div>
+
+  <!-- ================= MODAL KONFIRMASI KARYAWAN ================= -->
+  <div id="modal-konfirm-kar" class="modal" hidden>
+    <div class="isi-modal" role="alertdialog" aria-modal="true" aria-labelledby="judul-konfirm-kar" aria-describedby="isi-konfirm-kar">
+      <h2 id="judul-konfirm-kar">Konfirmasi</h2>
+      <p id="isi-konfirm-kar" class="bantu" style="margin:8px 0 14px"></p>
+      <div class="baris-aksi">
+        <button id="konfirm-kar-batal" class="tombol" type="button">Batal</button>
+        <button id="konfirm-kar-ya" class="tombol bahaya" type="button">Ya</button>
+      </div>
+    </div>
   </div>
 
   <!-- ================= MODAL TUTUP KASIR ================= -->
