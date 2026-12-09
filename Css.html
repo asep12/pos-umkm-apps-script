@@ -989,9 +989,9 @@
   .kartu-ring .atas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .kartu-ring .atas b { min-width: 0; overflow-wrap: anywhere; }
   .kartu-ring .lencana { margin: 0; flex: none; }
-  .kartu-ring dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 13.5px; }
+  .kartu-ring dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; margin: 0; font-size: 13.5px; }
   .kartu-ring dt { color: var(--teks-redup); }
-  .kartu-ring dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .kartu-ring dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .kartu-ring .aksi { display: flex; justify-content: flex-end; }
   .kartu-ring.dibatalkan dd, .kartu-ring.dibatalkan .atas b { text-decoration: line-through; color: var(--teks-redup); }
   .tabel-data tr.dibatalkan td:not(.status) { text-decoration: line-through; color: var(--teks-redup); }

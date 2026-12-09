@@ -4,7 +4,7 @@ Aplikasi kasir (Point of Sales) untuk UMKM retail/sembako, F&B, atau campuran.
 Database Google Sheets, backend Apps Script, tampilan Web App yang nyaman di HP/tablet.
 **Satu Spreadsheet = satu toko.**
 
-Versi: **1.11.0 (jenis usaha toko barang/F&B, laporan keuangan lengkap, cocokkan uang masuk, backup harian, porsi tersedia di kasir, laba per item, daftar belanja, bahan makanan/minuman, resep langsung saat buat menu, upload foto barang, Beranda "Perlu tindakan", impor item, label barcode)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
+Versi: **1.12.0 (karyawan, absen & gaji, neraca & jurnal umum, setor pajak, jenis usaha toko barang/F&B, laporan keuangan lengkap, cocokkan uang masuk, backup harian, porsi tersedia di kasir, laba per item, daftar belanja, bahan makanan/minuman, resep langsung saat buat menu, upload foto barang, Beranda "Perlu tindakan", impor item, label barcode)**. Rencana fase ada di [docs/PLAN.md](docs/PLAN.md).
 
 <p>
   <img src="docs/gambar/kasir-desktop.png" alt="Layar kasir di laptop: kartu produk dan keranjang" width="640">

@@ -2747,7 +2747,8 @@
       h('dl', null, e.baris.map((b) => [
         h('dt', { class: b.k > 0 && !b.d ? 'kredit' : null, text: b.nama }),
         h('dd', { text: (b.d ? 'Debit ' + rupiah(b.d) : 'Kredit ' + rupiah(b.k)) })]).flat())));
-    return [bantu, peringatan, h('ol', { class: 'daftar-ring hanya-hp' }, ...kartu), h('div', { class: 'tabel-gulung hanya-desktop' }, tabel)];
+    // Saring null: append/replaceChildren mengubah null menjadi teks "null".
+    return [bantu, peringatan, h('ol', { class: 'daftar-ring hanya-hp' }, ...kartu), h('div', { class: 'tabel-gulung hanya-desktop' }, tabel)].filter(Boolean);
   }
 
   function renderLaporanKeu(d) {
