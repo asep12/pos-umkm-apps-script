@@ -107,7 +107,7 @@ Role: `P` = publik (tanpa token), `K` = Kasir & Admin, `A` = Admin saja. Fase = 
 | `saldoKasbon(token)` | A | 17 | → `{baris:[{karyawan, nama, aktif, diberi, kembali, saldo}], total:{diberi, kembali, saldo}, riwayat:[≤40 {id, tanggal, karyawan, nama, kategori, kelompok, jenis, dompet, jumlah, keterangan, status}]}` |
 
 Kas karyawan (`Bayar gaji karyawan`, `Kasbon karyawan`, `Kasbon dikembalikan`) adalah kategori sistem: **tidak** bisa dipilih lewat `catatKas` (`VALIDASI`), tidak muncul di `infoShift`, tetapi tampil di `listKas` (`kelompok` GAJI_BAYAR / KASBON / KASBON_KEMBALI, `karyawan`) dan bisa dibatalkan dengan `batalKas` (pasangan ber-`Ref` sama ikut batal).
-`laporanKeuangan` bertambah: `ringkasan.gajiBelumDibayar`, `ringkasan.kasbonBeredar`, `labaRugi.gajiAbsen`; baris beban "Gaji karyawan (dari absen)" dan baris arus kas operasi "Pembayaran gaji karyawan" / "Kasbon karyawan" / "Pengembalian kasbon". `dashboard.perhatian` bertambah butir `{jenis:'gaji', tingkat:'info', tujuan:'karyawan'}`.
+`laporanKeuangan` bertambah: `ringkasan.pajakBelumDisetor` (= saldo akun PAJAK di neraca; berkurang oleh kategori kas Keluar "Setor pajak penjualan", kelompok `PAJAK`), `ringkasan.gajiBelumDibayar`, `ringkasan.kasbonBeredar`, `labaRugi.gajiAbsen`; baris beban "Gaji karyawan (dari absen)" dan baris arus kas operasi "Pembayaran gaji karyawan" / "Kasbon karyawan" / "Pengembalian kasbon". `dashboard.perhatian` bertambah butir `{jenis:'gaji', tingkat:'info', tujuan:'karyawan'}`.
 
 `*` = tambahan dari spek, dibutuhkan untuk fitur yang sudah disebut spek (ganti PIN, kelola pengguna, ekspor, muat awal).
 

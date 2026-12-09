@@ -937,6 +937,24 @@ function daftarKasusTes_() {
       const N0 = hitungNeraca_([], '2026-12-03', '2026-12-01');
       samaDengan_([N0.aset.map(function (a) { return a.akun; }), N0.kewajiban, N0.seimbang], [['KAS_TUNAI', 'BANK'], [], true]);
     },
+    'Setor pajak penjualan: bukan biaya, kurangi kas & utang pajak, arus kas operasi, neraca seimbang': function () {
+      samaDengan_(kelompokKas_('Keluar', 'Setor pajak penjualan'), 'PAJAK');
+      samaDengan_(kategoriKasPilihan_().filter(function (k) { return k.kelompok === 'PAJAK'; }).map(function (k) { return k.jenis + ':' + k.nama; }), ['Keluar:Setor pajak penjualan']);
+      const dasar = hitungLaporanKeuangan_(dataUjiKeuangan_(), '2026-12-01', '2026-12-03');
+      const d = dataUjiKeuangan_();
+      d.kas.push({ id: 'SP1', tanggal: '2026-12-03 12:00', jenis: 'Keluar', kategori: 'Setor pajak penjualan', jumlah: 3000, dompet: 'Bank', status: '', keterangan: '', user: 'admin' });
+      const L = hitungLaporanKeuangan_(d, '2026-12-01', '2026-12-03');
+      samaDengan_([L.labaRugi.labaBersih, L.labaRugi.totalBeban], [dasar.labaRugi.labaBersih, dasar.labaRugi.totalBeban], 'laba tidak berubah');
+      samaDengan_(L.dompet[1].akhir, dasar.dompet[1].akhir - 3000, 'kas bank berkurang');
+      samaDengan_(L.neraca.kewajiban.filter(function (k) { return k.akun === 'PAJAK'; })[0].nilai, 2000, 'utang pajak turun');
+      samaDengan_([dasar.ringkasan.pajakBelumDisetor, L.ringkasan.pajakBelumDisetor], [5000, 2000]);
+      samaDengan_([L.neraca.seimbang, L.neraca.selisih], [true, 0]);
+      const operasi = L.arusKas.kegiatan.filter(function (k) { return k.kode === 'OPERASI'; })[0];
+      samaDengan_(operasi.baris.filter(function (b) { return b.label === 'Setor pajak penjualan'; }), [{ label: 'Setor pajak penjualan', nilai: -3000 }]);
+      samaDengan_(L.arusKas.kasAkhir, dasar.arusKas.kasAkhir - 3000);
+      const jurnal = L.jurnal.filter(function (e) { return e.ref === 'SP1'; })[0];
+      samaDengan_(jurnal.baris.map(function (b) { return b.akun + ' D' + b.d + ' K' + b.k; }), ['PAJAK D3000 K0', 'BANK D0 K3000']);
+    },
     'hitungLaporanKeuangan_: jurnal & neraca konsisten dengan laba, dompet, gaji belum dibayar dan kasbon': function () {
       const kas = function (id, tgl, jenis, kategori, jumlah, dompet) {
         return { id: id, tanggal: tgl + ' 11:00', jenis: jenis, kategori: kategori, jumlah: jumlah, dompet: dompet, status: '', keterangan: '', user: 'admin', karyawan: 'KRY-001', ref: '' };

@@ -820,7 +820,7 @@ function normalisasiBill_(input) {
 
 // Kategori kas berbahasa sehari-hari; pembukuan diatur lewat `kelompok` (pengguna tidak memilih debit/kredit).
 //  BEBAN mengurangi laba; STOK mengurangi kas tetapi tidak laba (sudah tercermin di HPP penjualan);
-//  ASET = investasi; PRIVE & MODAL = pendanaan; PENDAPATAN = pendapatan lain; PINDAH = pindah antar dompet.
+//  ASET = investasi; PAJAK = setor pajak penjualan (kas keluar operasi, mengurangi utang pajak, BUKAN biaya); PRIVE & MODAL = pendanaan; PENDAPATAN = pendapatan lain; PINDAH = pindah antar dompet.
 const DAFTAR_KATEGORI_KAS = Object.freeze([
   { nama: 'Belanja stok & bahan', jenis: 'Keluar', kelompok: 'STOK' },
   { nama: 'Sewa tempat', jenis: 'Keluar', kelompok: 'BEBAN' },
@@ -830,6 +830,7 @@ const DAFTAR_KATEGORI_KAS = Object.freeze([
   { nama: 'Operasional', jenis: 'Keluar', kelompok: 'BEBAN' },
   { nama: 'Biaya admin bank & MDR', jenis: 'Keluar', kelompok: 'BEBAN' },
   { nama: 'Perlengkapan & peralatan', jenis: 'Keluar', kelompok: 'ASET' },
+  { nama: 'Setor pajak penjualan', jenis: 'Keluar', kelompok: 'PAJAK' },
   { nama: 'Ambil uang pemilik', jenis: 'Keluar', kelompok: 'PRIVE' },
   { nama: 'Lainnya', jenis: 'Keluar', kelompok: 'BEBAN' },
   { nama: 'Tambahan modal', jenis: 'Masuk', kelompok: 'MODAL' },
@@ -847,7 +848,7 @@ const KATEGORI_PINDAH_UANG = 'Pindah uang';
 // Kelompok sistem karyawan (tidak muncul di pilihan kategori biasa; ditulis lewat API Karyawan.js):
 //  GAJI_BAYAR = bayar gaji (kas keluar, BUKAN biaya: biayanya sudah dari absen); KASBON = pinjaman ke karyawan (kas keluar, piutang);
 //  KASBON_KEMBALI = kasbon dikembalikan (kas masuk, BUKAN pendapatan). Bila Dompet = 'Potong gaji' tidak ada uang yang bergerak.
-const KELOMPOK_KAS = Object.freeze(['BEBAN', 'STOK', 'ASET', 'PRIVE', 'MODAL', 'PENDAPATAN', 'PINDAH', 'GAJI_BAYAR', 'KASBON', 'KASBON_KEMBALI']);
+const KELOMPOK_KAS = Object.freeze(['BEBAN', 'STOK', 'ASET', 'PAJAK', 'PRIVE', 'MODAL', 'PENDAPATAN', 'PINDAH', 'GAJI_BAYAR', 'KASBON', 'KASBON_KEMBALI']);
 const KAT_BAYAR_GAJI = 'Bayar gaji karyawan';
 const KAT_KASBON = 'Kasbon karyawan';
 const KAT_KASBON_KEMBALI = 'Kasbon dikembalikan';
@@ -1431,7 +1432,7 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   // --- Kas ---
   const pendapatan = {};
   const bebanKat = {};
-  const aliran = { STOK: {}, ASET: {}, PRIVE: {}, MODAL: {}, GAJI_BAYAR: {}, KASBON: {}, KASBON_KEMBALI: {} };
+  const aliran = { STOK: {}, ASET: {}, PAJAK: {}, PRIVE: {}, MODAL: {}, GAJI_BAYAR: {}, KASBON: {}, KASBON_KEMBALI: {} };
   const labelKaryawan = { GAJI_BAYAR: 'Pembayaran gaji karyawan', KASBON: 'Kasbon karyawan', KASBON_KEMBALI: 'Pengembalian kasbon' };
   let kasMasukEntri = 0;
   let kasKeluarEntri = 0;
@@ -1508,6 +1509,7 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   ].concat(
     pendapatanLain.map(function (x) { return { label: x.nama, nilai: x.nilai }; }),
     garis(aliran.STOK),
+    garis(aliran.PAJAK),
     bebanKas.map(function (x) { return { label: x.nama, nilai: -x.nilai }; }),
     garis(aliran.GAJI_BAYAR),
     garis(aliran.KASBON),
@@ -1564,6 +1566,7 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
       kasMasuk: jual.tunai + jual.bank - potonganMdr + kasMasukEntri, kasKeluar: kasKeluarEntri,
       saldoKasAkhir: dompetList[0].akhir + dompetList[1].akhir, belumCocok: belumCocok,
       gajiBelumDibayar: posisiGaji.gajiBelumDibayar, kasbonBeredar: posisiGaji.kasbonBeredar,
+      pajakBelumDisetor: (neraca.kewajiban.filter(function (k) { return k.akun === 'PAJAK'; })[0] || { nilai: 0 }).nilai,
     },
     labaRugi: {
       penjualanKotor: jual.kotor, diskon: jual.diskon, penjualanBersih: penjualanBersih, pajak: jual.pajak, hpp: hpp, labaKotor: labaKotor,
@@ -1632,6 +1635,7 @@ function akunLawanKas_(kelompok, e) {
   switch (kelompok) {
     case 'STOK': return 'PERSEDIAAN';
     case 'ASET': return 'PERALATAN';
+    case 'PAJAK': return 'PAJAK';
     case 'PRIVE': return 'PRIVE';
     case 'MODAL': return 'MODAL';
     case 'PENDAPATAN': return 'PDPT_LAIN:' + label;

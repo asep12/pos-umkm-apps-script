@@ -1714,6 +1714,26 @@ uji('[F18] Jurnal otomatis & neraca: seimbang setelah void & batal kas, konsiste
   galat(api('laporanKeuangan', tokenSiti, { dari: hari, sampai: hari }), 'AKSES_DITOLAK');
 });
 
+uji('[F19] Setor pajak penjualan: kategori kelompok PAJAK, bukan biaya, utang pajak turun, neraca seimbang', () => {
+  const hari = hariIniUji();
+  const info = ok(api('infoShift', token));
+  pastikan(info.kategoriKas.some((k) => k.nama === 'Setor pajak penjualan' && k.jenis === 'Keluar' && k.kelompok === 'PAJAK'), 'kategori ditawarkan');
+  const sebelum = lapKeu(geserUji(hari, -9), hari);
+  const kas0 = sebelum.dompet[1].akhir;
+  const setor = ok(api('catatKas', token, { jenis: 'Keluar', kategori: 'Setor pajak penjualan', jumlah: 1500, dompet: 'Bank', keterangan: 'uji F19' }));
+  sama(setor.kelompok, 'PAJAK');
+  const L = lapKeu(geserUji(hari, -9), hari);
+  sama(L.labaRugi.labaBersih, sebelum.labaRugi.labaBersih, 'laba tidak berubah');
+  sama(L.dompet[1].akhir, kas0 - 1500, 'kas bank berkurang');
+  sama(L.ringkasan.pajakBelumDisetor, sebelum.ringkasan.pajakBelumDisetor - 1500, 'utang pajak turun');
+  const pj = L.neraca.kewajiban.find((x) => x.akun === 'PAJAK');
+  sama(pj ? pj.nilai : 0, L.ringkasan.pajakBelumDisetor, 'sama dengan neraca');
+  sama([L.neraca.seimbang, L.neraca.selisih], [true, 0]);
+  const operasi = L.arusKas.kegiatan.find((k) => k.kode === 'OPERASI');
+  sama(operasi.baris.find((b) => b.label === 'Setor pajak penjualan').nilai, -1500);
+  sama(L.jurnal.find((e) => e.ref === setor.id).baris.map((b) => b.akun), ['PAJAK', 'BANK']);
+});
+
 uji('Tes logika murni (jalankanTes) lulus semua', () => {
   const h = P.jalankan('jalankanTes()');
   pastikan(/ 0 gagal/.test(h), h);

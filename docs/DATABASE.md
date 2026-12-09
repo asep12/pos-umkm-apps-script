@@ -68,6 +68,7 @@
 | Belanja stok & bahan | Keluar | STOK | kurangi kas, bukan laba (sudah di HPP) |
 | Sewa tempat, Listrik air & internet, Gaji & fee karyawan, Makan karyawan, Operasional, Biaya admin bank & MDR, Lainnya | Keluar | BEBAN | kurangi laba & kas |
 | Perlengkapan & peralatan | Keluar | ASET | kegiatan investasi (bukan laba) |
+| Setor pajak penjualan | Keluar | PAJAK | arus kas operasi, **bukan biaya**; mengurangi utang pajak (akun `PAJAK`) |
 | Ambil uang pemilik | Keluar | PRIVE | pendanaan (bukan laba) |
 | Tambahan modal | Masuk | MODAL | pendanaan |
 | Pendapatan lain, Lainnya | Masuk | PENDAPATAN | tambah laba & kas |
