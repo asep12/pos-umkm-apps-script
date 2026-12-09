@@ -1262,7 +1262,7 @@ uji('[F15] laporanKeuangan konsisten dengan sheet & laporanRingkas; kontrak bent
   sama(L.labaRugi.labaBersih, ringkas.labaBersih - L.labaRugi.potonganMdr, 'laba bersih = ringkas − MDR');
   sama(L.labaRugi.penjualanBersih, L.ringkasan.penjualanBersih);
   // Kontrak.
-  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan']);
+  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan', 'neraca', 'jurnal', 'jurnalPenuh', 'persediaanFisik']);
   sama(L.periode, { dari, sampai: hari, satuan: 'hari' });
   sama(Object.keys(L.toko), ['nama', 'alamat', 'telepon']);
   sama(L.rincian.length, 6, 'semua hari termasuk yang nol');
@@ -1621,7 +1621,7 @@ uji('[F17] Beranda "Perlu tindakan": gaji belum dibayar (info) menuju Karyawan, 
   sama(L.dompet.reduce((s, d) => s + d.akhir, 0), L.ringkasan.saldoKasAkhir);
   sama(L.rincian.reduce((s, r) => s + r.labaBersih, 0), L.labaRugi.labaBersih, 'rincian menjumlah ke laba');
   sama(L.labaRugi.totalBeban, L.labaRugi.beban.reduce((s, x) => s + x.nilai, 0) + L.labaRugi.potonganMdr);
-  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan'], 'kontrak lama utuh');
+  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan', 'neraca', 'jurnal', 'jurnalPenuh', 'persediaanFisik'], 'kontrak lama utuh');
   pastikan(L.catatan.some((c) => /absen/.test(c)), 'catatan gaji dari absen');
   ok(api('eksporLaporan', token, { dari: dari, sampai: hari })); // ekspor lama tetap jalan dengan kategori karyawan
 });
@@ -1633,6 +1633,85 @@ uji('[F17] Semua API karyawan, absen, gaji & kasbon khusus Admin (Kasir AKSES_DI
   const info = ok(api('infoShift', tokenSiti));
   pastikan(!info.kategoriKas.some((k) => /karyawan|Kasbon/.test(k.nama) && k.kelompok !== 'BEBAN'), 'kategori sistem tidak ditawarkan');
   pastikan(!JSON.stringify(info.kategori).includes('Kasbon'), 'bentuk lama pun tidak');
+});
+
+uji('[F18] Jurnal otomatis & neraca: seimbang setelah void & batal kas, konsisten dengan laporan, kontrak field baru, Kasir ditolak', () => {
+  const hari = hariIniUji();
+  // Saldo awal persediaan (kunci lain, termasuk saldo awal kas, tetap).
+  const atur = ok(api('getPengaturan', token));
+  sama(atur.saldoAwalPersediaan, 0, 'bawaan');
+  galat(api('simpanPengaturan', token, Object.assign({}, atur, { saldoAwalPersediaan: -1 })), 'VALIDASI');
+  const baru = ok(api('simpanPengaturan', token, Object.assign({}, atur, { saldoAwalPersediaan: 200000 })));
+  sama([baru.saldoAwalPersediaan, baru.saldoAwalTunai, baru.tanggalMulaiKeuangan], [200000, atur.saldoAwalTunai, atur.tanggalMulaiKeuangan]);
+  // Berbagai kejadian: penjualan (tunai, QRIS), void, belanja stok, aset, prive, modal, pindah uang, kas lalu dibatalkan.
+  ok(api('simpanItem', token, { nama: 'Barang Uji F18', tipe: 'Barang', hargaJual: 10000, hargaBeli: 6000, stokAwal: 100, lacak: true }));
+  const idBarang = ok(api('listItem', token, { q: 'Barang Uji F18' }))[0].id;
+  const jual = (qty, metode) => ok(api('buatTransaksi', token, { items: [{ idItem: idBarang, qty }], metode, bayar: metode === 'Tunai' ? qty * 20000 : undefined }));
+  jual(3, 'Tunai');
+  const q = jual(2, 'QRIS');
+  const dibatalkan = jual(4, 'Tunai');
+  ok(api('voidTransaksi', token, dibatalkan.noNota, 'uji F18'));
+  const kas = (jenis, kategori, jumlah, dompet) => ok(api('catatKas', token, { jenis, kategori, jumlah, dompet, keterangan: 'uji F18' }));
+  kas('Keluar', 'Belanja stok & bahan', 45000, 'Tunai');
+  kas('Keluar', 'Perlengkapan & peralatan', 35000, 'Bank');
+  kas('Keluar', 'Ambil uang pemilik', 20000, 'Tunai');
+  kas('Masuk', 'Tambahan modal', 60000, 'Bank');
+  kas('Keluar', 'Listrik, air & internet', 15000, 'Bank');
+  const salah = kas('Keluar', 'Sewa tempat', 99000, 'Tunai');
+  ok(api('batalKas', token, salah.id, 'salah catat'));
+  ok(api('pindahUang', token, { dari: 'Tunai', ke: 'Bank', jumlah: 12000 }));
+  const pindahBatal = ok(api('pindahUang', token, { dari: 'Bank', ke: 'Tunai', jumlah: 8000 }));
+  ok(api('batalKas', token, pindahBatal.ref, 'salah pindah'));
+  ok(api('simpanCocokkan', token, [{ tanggal: hari, metode: 'QRIS', diterima: q.total - 500 }]));
+
+  const periodik = [[geserUji(hari, -9), hari], [hari, hari], [geserUji(hari, -3), hari], [geserUji(hari, -60), hari]];
+  periodik.forEach(([dari, sampai]) => {
+    const L = lapKeu(dari, sampai);
+    const pesan = ' (' + dari + '..' + sampai + ')';
+    const N = L.neraca;
+    sama([N.seimbang, N.selisih, N.tanggal], [true, 0, sampai], 'neraca seimbang' + pesan);
+    sama(N.totalAset, N.totalKewajiban + N.totalModal, 'aset = kewajiban + modal' + pesan);
+    // Konsistensi dengan laporan.
+    const aset = (akun) => { const a = N.aset.find((x) => x.akun === akun); return a ? a.nilai : 0; };
+    sama([aset('KAS_TUNAI'), aset('BANK')], L.dompet.map((d) => d.akhir), 'kas & bank = dompet' + pesan);
+    const gaji = N.kewajiban.find((x) => x.akun === 'UTANG_GAJI');
+    sama(gaji ? gaji.nilai : 0, L.ringkasan.gajiBelumDibayar, 'utang gaji' + pesan);
+    sama(aset('KASBON'), L.ringkasan.kasbonBeredar, 'kasbon' + pesan);
+    sama(N.modal[N.modal.length - 1].nilai, L.labaRugi.labaBersih, 'laba periode ini' + pesan);
+    let laba = 0;
+    L.jurnal.forEach((e) => {
+      sama(e.baris.reduce((s, b) => s + b.d, 0), e.baris.reduce((s, b) => s + b.k, 0), 'entri seimbang ' + e.sumber + ' ' + e.ref);
+      pastikan(e.tanggal >= dari && e.tanggal <= sampai, 'entri di luar periode ' + e.tanggal);
+      e.baris.forEach((b) => { if (/^(PENJUALAN|HPP|BEBAN:|PDPT_LAIN:)/.test(b.akun)) laba += b.k - b.d; });
+    });
+    if (!L.jurnalPenuh) sama(laba, L.labaRugi.labaBersih, 'laba dari jurnal' + pesan);
+  });
+
+  const L = lapKeu(geserUji(hari, -9), hari);
+  // Kontrak: field lama tetap, field baru ditambahkan.
+  sama(Object.keys(L), ['periode', 'toko', 'ringkasan', 'labaRugi', 'arusKas', 'dompet', 'penjualanPerMetode', 'rincian', 'pengeluaran', 'catatan', 'neraca', 'jurnal', 'jurnalPenuh', 'persediaanFisik']);
+  sama(Object.keys(L.neraca), ['tanggal', 'aset', 'totalAset', 'kewajiban', 'totalKewajiban', 'modal', 'totalModal', 'seimbang', 'selisih']);
+  sama(L.neraca.aset.slice(0, 2).map((a) => a.akun), ['KAS_TUNAI', 'BANK']);
+  sama(L.neraca.modal.map((m) => m.nama).filter((n) => n === 'Modal pemilik' || n === 'Laba periode ini'), ['Modal pemilik', 'Laba periode ini']);
+  sama(Object.keys(L.jurnal[0]), ['tanggal', 'sumber', 'ref', 'keterangan', 'baris']);
+  sama(Object.keys(L.jurnal[0].baris[0]), ['akun', 'nama', 'd', 'k']);
+  sama(Object.keys(L.persediaanFisik), ['nilai', 'selisih']);
+  pastikan(L.jurnal.every((e, i, arr) => i === 0 || arr[i - 1].tanggal <= e.tanggal), 'jurnal terurut tanggal');
+  pastikan(!JSON.stringify(L.jurnal).includes('null') && typeof L.jurnal[0].tanggal === 'string', 'tidak ada Date/null di jurnal');
+  // Saldo awal persediaan masuk neraca; void & kas batal tidak ada di jurnal.
+  const sumber = (s) => L.jurnal.filter((e) => e.sumber === s);
+  const saldoAwal = lapKeu(geserUji(hari, -10), hari).jurnal.find((e) => e.sumber === 'SALDO_AWAL'); // tanggalnya = tanggal mulai pembukuan
+  sama(saldoAwal.baris.find((b) => b.akun === 'PERSEDIAAN').d, 200000);
+  pastikan(!L.jurnal.some((e) => e.ref === salah.id || e.ref === dibatalkan.noNota), 'kas batal & nota void tidak dijurnal');
+  sama(sumber('PINDAH').length, 1, 'pindah uang aktif satu entri, yang batal tidak ada');
+  sama(sumber('MDR').map((e) => e.baris[0].d).reduce((a, b) => a + b, 0), L.labaRugi.potonganMdr, 'MDR dari cocokkan');
+  pastikan(L.labaRugi.potonganMdr >= 500, 'potongan QRIS tercatat');
+  // Persediaan: pembukuan (saldo awal + belanja − HPP) vs stok fisik; selisih = fisik − pembukuan.
+  const buku = L.neraca.aset.find((a) => a.akun === 'PERSEDIAAN').nilai;
+  const fisik = ok(api('ringkasPersediaan', token)).nilai;
+  sama([L.persediaanFisik.nilai, L.persediaanFisik.selisih], [fisik, fisik - buku]);
+  // Kasir ditolak (API tidak berubah: laporanKeuangan khusus Admin).
+  galat(api('laporanKeuangan', tokenSiti, { dari: hari, sampai: hari }), 'AKSES_DITOLAK');
 });
 
 uji('Tes logika murni (jalankanTes) lulus semua', () => {

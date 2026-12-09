@@ -53,7 +53,7 @@
 **Pengguna** (mutable) — `Username, Nama, PIN Hash, Salt, Role, Aktif, Ganti PIN*`
 - `Username` unik, huruf kecil. `Ganti PIN = Ya` memaksa ganti PIN saat login berikutnya.
 
-**Pengaturan** (mutable, `Kunci | Nilai`) — kunci spek + `IZINKAN_STOK_MINUS*` (default `Tidak`) + `WAJIB_BUKA_KASIR*` (default `Tidak`) + kunci keuangan `SALDO_AWAL_TUNAI*` & `SALDO_AWAL_BANK*` (Rupiah ≥ 0, default 0) + `TANGGAL_MULAI_KEUANGAN*` (`YYYY-MM-DD`, kosong = semua data dihitung).
+**Pengaturan** (mutable, `Kunci | Nilai`) — kunci spek + `IZINKAN_STOK_MINUS*` (default `Tidak`) + `WAJIB_BUKA_KASIR*` (default `Tidak`) + kunci keuangan `SALDO_AWAL_TUNAI*`, `SALDO_AWAL_BANK*` & `SALDO_AWAL_PERSEDIAAN*` (Rupiah ≥ 0, default 0) + `TANGGAL_MULAI_KEUANGAN*` (`YYYY-MM-DD`, kosong = semua data dihitung).
 - `MODE_USAHA`: `Retail` = **Toko barang**, `F&B` = Kafe, `Campuran`. Retail hanya membatasi pembuatan item **baru** (tipe Barang saja); data lama tidak disentuh.
 - Saldo awal = uang yang sudah ada di dompet pada `TANGGAL_MULAI_KEUANGAN`; transaksi & kas sebelum tanggal itu tidak dihitung di laporan keuangan.
 
@@ -144,3 +144,4 @@ Sheets tidak punya foreign key: integritas dijaga di server (validasi ID & tipe 
 - `Stok_Log` tumbuh paling cepat; `listStokLog` membaca dari bawah dengan batas. Arsip per tahun direncanakan di Fase 4.
 - Edit manual kolom `Stok` di sheet melewati log → gunakan Opname di aplikasi.
 - Spreadsheet **tidak dibagikan** ke kasir (lihat `SECURITY.md`). Backup: otomatis harian ke Google Drive pemilik (`Backup.js`, folder "Backup POS – <nama toko>") atau manual File > Version history / salin berkala.
+- Jurnal & neraca **tidak disimpan**: dihitung saat `laporanKeuangan` dari Transaksi/Detail (sejak awal pembukuan), Kas, Cocokkan, Absen & saldo awal (`jurnalKeuangan_`, `hitungNeraca_` di Logika.js; aturan di spek.md §14.5). Tidak ada sheet baru.

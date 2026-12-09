@@ -966,6 +966,22 @@
   .tabel-lr tr.total td { font-weight: 700; border-top: 1px solid var(--garis-kuat); }
   .tabel-lr tr.akhir td { font-weight: 800; font-size: 15px; border-top: 2px solid var(--garis-kuat); }
   .tabel-lr tr.rugi td { color: var(--bahaya-teks); }
+  .neraca-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; }
+  .neraca-status .lencana { margin: 0; font-size: 13px; padding: 4px 10px; }
+  .neraca-status .bantu { margin: 0; }
+  .neraca-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (min-width: 900px) { .neraca-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
+  .catatan-stok { margin: 12px 0 0; }
+  details.jurnal-umum > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; cursor: pointer; font-family: var(--font-judul); font-weight: 700; font-size: 16px; }
+  details.jurnal-umum > summary small { font-family: var(--font-teks); font-weight: 400; font-size: 13px; color: var(--teks-redup); }
+  details.jurnal-umum[open] > summary { margin-bottom: 8px; }
+  .jurnal-tabel td.tgl, .jurnal-tabel td.ket { vertical-align: top; }
+  .jurnal-tabel td.ket { white-space: normal; min-width: 160px; }
+  .jurnal-tabel td.ket small { display: block; color: var(--teks-redup); font-size: 12px; }
+  .jurnal-tabel td.akun { white-space: normal; }
+  .jurnal-tabel td.akun.kredit { padding-left: 26px; }
+  .jurnal-tabel tbody.entri tr:last-child td { border-bottom: 1px solid var(--garis-kuat); }
+  .kartu-ring dt.kredit { padding-left: 14px; }
   .catatan-lap { margin: 10px 0 0; padding-left: 18px; color: var(--teks-redup); font-size: 13px; }
   .catatan-lap li { margin-bottom: 4px; }
   .daftar-ring { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -1088,6 +1104,10 @@
     body.cetak-keuangan .kartu { break-inside: avoid; margin-bottom: 8mm; padding: 0 0 2mm; border: none !important; }
     body.cetak-keuangan .kartu.kop-lap { padding-bottom: 4mm; border-bottom: .3mm solid #000 !important; }
     body.cetak-keuangan .kpi { break-inside: avoid; }
+    body.cetak-keuangan .neraca-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6mm; }
+    body.cetak-keuangan .kartu.jurnal-kartu { break-inside: auto; }
+    body.cetak-keuangan details.jurnal-umum > summary { min-height: 0; }
+    body.cetak-keuangan .jurnal-tabel tbody.entri { break-inside: avoid; }
     body.cetak-keuangan .kpi .nilai { white-space: normal; font-size: 13pt; overflow: visible; }
     body.cetak-keuangan .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3mm; }
     body.cetak-keuangan .hanya-hp { display: none !important; }

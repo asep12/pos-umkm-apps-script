@@ -248,5 +248,11 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
 - **Tes**: unit (`rekapGaji_`, nominal absen, usulan shift, integrasi `hitungLaporanKeuangan_`) + e2e [F17] → **86 skenario** lulus.
 - **Belum dicek di Google/HP nyata**: tampilan layar Karyawan di perangkat sungguhan; migrasi kolom Kas `Karyawan` pada Spreadsheet toko lama (diuji di emulator); jalankan Setup Awal agar sheet `Karyawan`/`Absen` dibuat (otomatis juga saat pertama ditulis).
 
+## 5o. Jurnal otomatis, Neraca & Jurnal umum (v1.12, belum menaikkan VERSI)
+- **Backend** (Logika.js): `jurnalKeuangan_` (semua kejadian → entri seimbang, akun tetap), `hitungNeraca_` (aset, kewajiban, modal, laba ditahan vs periode, seimbang/selisih), `namaAkun_`/`kelasAkun_`. `hitungLaporanKeuangan_`/`laporanKeuangan` bertambah `neraca`, `jurnal` (≤ 1000, `jurnalPenuh`), `persediaanFisik`; HPP dibaca sejak awal pembukuan. Pengaturan baru `SALDO_AWAL_PERSEDIAAN`.
+- **UI**: bagian Neraca (dua kolom di desktop, bertumpuk di HP, lencana Seimbang, catatan persediaan fisik vs pembukuan) dan Jurnal umum (dilipat; kartu per entri di HP) di tab Laporan setelah "Posisi kas per dompet"; ikut cetak (bila jurnal dibuka) & CSV (bagian terpisah); kolom Saldo awal persediaan di tab Saldo awal.
+- **Tes**: unit (`jurnalKeuangan_`, `hitungNeraca_`, konsistensi dengan `hitungLaporanKeuangan_`) + e2e [F18] → **87 skenario** lulus.
+- **Belum dicek**: Google/HP nyata; cetak/PDF dengan jurnal terbuka; performa membaca Detail seluruh riwayat pada toko besar tanpa tanggal mulai pembukuan.
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.

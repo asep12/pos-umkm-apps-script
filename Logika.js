@@ -1234,6 +1234,7 @@ function normalisasiKeuangan_(input) {
   if (!input || typeof input !== 'object') return hasil;
   if (ada(input.saldoAwalTunai)) hasil.SALDO_AWAL_TUNAI = bulatUang_(angkaBersih_(input.saldoAwalTunai, 'Saldo awal tunai', { min: 0, bawaan: 0 }));
   if (ada(input.saldoAwalBank)) hasil.SALDO_AWAL_BANK = bulatUang_(angkaBersih_(input.saldoAwalBank, 'Saldo awal bank', { min: 0, bawaan: 0 }));
+  if (ada(input.saldoAwalPersediaan)) hasil.SALDO_AWAL_PERSEDIAAN = bulatUang_(angkaBersih_(input.saldoAwalPersediaan, 'Saldo awal persediaan', { min: 0, bawaan: 0 }));
   if (ada(input.tanggalMulaiKeuangan)) {
     const t = String(input.tanggalMulaiKeuangan).trim();
     if (t && !validTanggal_(t)) throw galat_('VALIDASI', 'Tanggal mulai pembukuan harus berformat YYYY-MM-DD.');
@@ -1248,6 +1249,7 @@ function keuanganDariPengaturan_(atur) {
   return {
     saldoAwalTunai: Math.max(0, bulatUang_(atur.SALDO_AWAL_TUNAI)),
     saldoAwalBank: Math.max(0, bulatUang_(atur.SALDO_AWAL_BANK)),
+    saldoAwalPersediaan: Math.max(0, bulatUang_(atur.SALDO_AWAL_PERSEDIAAN)),
     tanggalMulaiKeuangan: validTanggal_(t) ? t : '',
   };
 }
@@ -1544,6 +1546,16 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
   if (belumCocok) catatan.push(belumCocok + ' penjualan QRIS/Transfer belum dicocokkan (atau berubah); potongan dianggap Rp 0 sampai dicocokkan.');
   if (mulai && dari < mulai) catatan.push('Data sebelum ' + mulai + ' tidak dihitung (tanggal mulai pembukuan).');
 
+  // --- Jurnal otomatis & neraca (dihitung dari data yang sama; lihat jurnalKeuangan_) ---
+  const jurnalSemua = jurnalKeuangan_(data, dari, sampai);
+  const neraca = hitungNeraca_(jurnalSemua, sampai, dari);
+  const jurnalPeriode = jurnalSemua.filter(function (e) { return e.tanggal >= dari; });
+  let persediaanFisik = null;
+  if (data.persediaanFisik !== undefined && data.persediaanFisik !== null) {
+    const buku = neraca.aset.filter(function (a) { return a.akun === 'PERSEDIAAN'; });
+    persediaanFisik = { nilai: bulatUang_(data.persediaanFisik), selisih: bulatUang_(data.persediaanFisik) - (buku.length ? buku[0].nilai : 0) };
+  }
+
   return {
     periode: { dari: dari, sampai: sampai, satuan: satuan },
     toko: data.toko || { nama: '', alamat: '', telepon: '' },
@@ -1570,6 +1582,235 @@ function hitungLaporanKeuangan_(data, dari, sampai) {
     }),
     pengeluaran: pengeluaran,
     catatan: catatan,
+    neraca: neraca,
+    jurnal: jurnalPeriode.slice(0, MAKS_ENTRI_JURNAL),
+    jurnalPenuh: jurnalPeriode.length > MAKS_ENTRI_JURNAL,
+    persediaanFisik: persediaanFisik,
+  };
+}
+
+// ---------- Jurnal otomatis & neraca ----------
+// Jurnal TIDAK disimpan: dihitung dari penjualan, kas, cocokkan, absen & saldo awal setiap kali laporan dibuat. Pengguna tidak pernah
+// memilih debit/kredit. Setiap entri seimbang (Σd = Σk) karena disusun berpasangan. Kode akun tetap:
+//  Aset: KAS_TUNAI, BANK, PERSEDIAAN, PERALATAN, KASBON (+ PINDAH_TRANSIT hanya bila pasangan pindah uang tidak lengkap, harusnya nol).
+//  Kewajiban: UTANG_GAJI, PAJAK. Modal: MODAL, PRIVE. Pendapatan/beban (menjadi laba): PENJUALAN, HPP, PDPT_LAIN:<kategori>, BEBAN:<kategori>.
+const MAKS_ENTRI_JURNAL = 1000;
+const NAMA_AKUN_JURNAL = Object.freeze({
+  KAS_TUNAI: 'Kas tunai', BANK: 'Rekening bank & QRIS', PERSEDIAAN: 'Persediaan barang & bahan', PERALATAN: 'Perlengkapan & peralatan',
+  KASBON: 'Kasbon karyawan', PINDAH_TRANSIT: 'Uang dalam perpindahan', UTANG_GAJI: 'Gaji belum dibayar', PAJAK: 'Pajak penjualan belum disetor',
+  MODAL: 'Modal pemilik', PRIVE: 'Ambil uang pemilik', PENJUALAN: 'Penjualan (bersih diskon)', HPP: 'Harga pokok penjualan',
+});
+const AKUN_ASET = Object.freeze(['KAS_TUNAI', 'BANK', 'PERSEDIAAN', 'PERALATAN', 'KASBON', 'PINDAH_TRANSIT']);
+const AKUN_KEWAJIBAN = Object.freeze(['UTANG_GAJI', 'PAJAK']);
+const AKUN_BEBAN_MDR = 'BEBAN:Biaya admin bank & MDR';
+const AKUN_BEBAN_GAJI = 'BEBAN:Gaji karyawan (dari absen)';
+
+function namaAkun_(kode) {
+  if (NAMA_AKUN_JURNAL[kode]) return NAMA_AKUN_JURNAL[kode];
+  const i = String(kode).indexOf(':');
+  if (i > 0) {
+    const sisa = kode.slice(i + 1);
+    if (kode.slice(0, i) === 'BEBAN') return 'Biaya: ' + sisa;
+    if (kode.slice(0, i) === 'PDPT_LAIN') return 'Pendapatan lain: ' + sisa;
+  }
+  return String(kode);
+}
+
+/** 'ASET' | 'KEWAJIBAN' | 'MODAL' | 'LABA' (pendapatan & beban yang menjadi laba). */
+function kelasAkun_(kode) {
+  if (AKUN_ASET.indexOf(kode) !== -1) return 'ASET';
+  if (AKUN_KEWAJIBAN.indexOf(kode) !== -1) return 'KEWAJIBAN';
+  if (kode === 'MODAL' || kode === 'PRIVE') return 'MODAL';
+  return 'LABA';
+}
+
+function akunDompet_(dompet) { return dompet === 'Bank' ? 'BANK' : 'KAS_TUNAI'; }
+
+/** Akun lawan sebuah kategori kas menurut kelompoknya (kelompok tak dikenal dianggap BEBAN). */
+function akunLawanKas_(kelompok, e) {
+  const label = e.jenis === 'Masuk' && e.kategori === 'Lainnya' ? 'Pemasukan lainnya' : e.kategori;
+  switch (kelompok) {
+    case 'STOK': return 'PERSEDIAAN';
+    case 'ASET': return 'PERALATAN';
+    case 'PRIVE': return 'PRIVE';
+    case 'MODAL': return 'MODAL';
+    case 'PENDAPATAN': return 'PDPT_LAIN:' + label;
+    case 'GAJI_BAYAR': return 'UTANG_GAJI';
+    case 'KASBON':
+    case 'KASBON_KEMBALI': return 'KASBON';
+    default: return 'BEBAN:' + label;
+  }
+}
+
+/**
+ * Semua kejadian keuangan sejak tanggal mulai pembukuan (atau sejak awal) sampai `sampai` → entri jurnal terurut tanggal:
+ * [{tanggal:'yyyy-MM-dd', sumber, ref, keterangan, baris:[{akun, nama, d, k}]}]. `data` sama dengan hitungLaporanKeuangan_
+ * (+ saldoAwal.Persediaan, detail harus memuat SEMUA nota yang ikut dihitung agar HPP/persediaan lengkap).
+ * Aturan: penjualan Lunas dikumpulkan per hari × metode: D kas/bank (total); K PENJUALAN (subtotal−diskon); K PAJAK; D HPP / K PERSEDIAAN.
+ * MDR: D BEBAN MDR / K BANK. Kas: dompet masuk = D dompet, keluar = K dompet; lawannya menurut kelompok (lihat akunLawanKas_).
+ * PINDAH: dua baris berpasangan (Ref, atau tanggal+jumlah) → satu entri D tujuan / K asal. Absen per hari: D BEBAN gaji / K UTANG_GAJI.
+ * Kasbon kembali lewat potong gaji: D UTANG_GAJI / K KASBON. Saldo awal (tunai, bank, persediaan) → K MODAL pada tanggal mulai
+ * (atau tanggal kejadian paling awal). Kas Batal & nota Batal diabaikan. `dari` hanya dipakai bila tak ada kejadian sama sekali.
+ */
+function jurnalKeuangan_(data, dari, sampai) {
+  const mulai = data.mulai || '';
+  const dipakai = function (h) { return (!mulai || h >= mulai) && h <= sampai; };
+  const entri = [];
+  const garis = function (akun, d, k) { return { akun: akun, nama: namaAkun_(akun), d: bulatUang_(d), k: bulatUang_(k) }; };
+  const D = function (akun, n) { return garis(akun, n, 0); };
+  const K = function (akun, n) { return garis(akun, 0, n); };
+  const tambah = function (tanggal, sumber, ref, keterangan, baris) {
+    const isi = baris.filter(function (b) { return b.d !== 0 || b.k !== 0; });
+    if (isi.length) entri.push({ tanggal: tanggal, sumber: sumber, ref: ref || '', keterangan: keterangan, baris: isi });
+  };
+
+  // --- Penjualan per hari × metode ---
+  const hppNota = {};
+  (data.detail || []).forEach(function (x) { hppNota[x.noNota] = (hppNota[x.noNota] || 0) + bulatUang_(x.hpp * x.qty); });
+  const lunas = data.trx.filter(function (t) { return t.status !== 'Batal' && dipakai(t.hari); });
+  const grup = {};
+  const urutGrup = [];
+  lunas.forEach(function (t) {
+    const kunci = t.hari + '|' + t.metode;
+    if (!grup[kunci]) {
+      grup[kunci] = { hari: t.hari, metode: t.metode, nota: [], total: 0, bersih: 0, pajak: 0, hpp: 0 };
+      urutGrup.push(grup[kunci]);
+    }
+    const g = grup[kunci];
+    g.nota.push(t.noNota);
+    g.total += t.total;
+    g.bersih += t.subtotal - t.diskon;
+    g.pajak += t.pajak;
+    g.hpp += hppNota[t.noNota] || 0;
+  });
+  urutGrup.forEach(function (g) {
+    const nota = g.nota.slice().sort();
+    tambah(g.hari, 'PENJUALAN', nota.length === 1 ? nota[0] : nota[0] + ' s.d. ' + nota[nota.length - 1],
+      'Penjualan ' + g.metode + ' (' + nota.length + ' nota)',
+      [D(akunDompet_(g.metode === 'Tunai' ? 'Tunai' : 'Bank'), g.total), K('PENJUALAN', g.bersih), K('PAJAK', g.pajak), D('HPP', g.hpp), K('PERSEDIAAN', g.hpp)]);
+  });
+
+  // --- Potongan MDR (hasil Cocokkan) ---
+  susunCocokkan_(agregatPenjualanNonTunai_(lunas), data.cocokkan || []).forEach(function (c) {
+    if (c.potongan > 0) tambah(c.tanggal, 'MDR', '', 'Potongan ' + c.metode + ' (biaya admin & MDR)', [D(AKUN_BEBAN_MDR, c.potongan), K('BANK', c.potongan)]);
+  });
+
+  // --- Kas ---
+  const pindah = [];
+  (data.kas || []).forEach(function (e) {
+    const hari = String(e.tanggal).slice(0, 10);
+    const jumlah = bulatUang_(e.jumlah);
+    if (e.status === 'Batal' || !dipakai(hari) || !(jumlah > 0) || (e.jenis !== 'Masuk' && e.jenis !== 'Keluar')) return;
+    const kelompok = e.kelompok || kelompokKas_(e.jenis, e.kategori);
+    const masuk = e.jenis === 'Masuk';
+    if (kelompok === 'PINDAH') {
+      pindah.push({ e: e, hari: hari, masuk: masuk, jumlah: jumlah, akun: akunDompet_(e.dompet), terpakai: false });
+      return;
+    }
+    let akunKas;
+    if (e.dompet === DOMPET_POTONG) {
+      if (kelompok !== 'KASBON_KEMBALI') return; // potong gaji hanya untuk kasbon dikembalikan
+      akunKas = 'UTANG_GAJI'; // tanpa uang bergerak: utang gaji berkurang, kasbon berkurang
+    } else {
+      akunKas = akunDompet_(e.dompet);
+    }
+    const lawan = akunLawanKas_(kelompok, e);
+    const ket = e.kategori + (e.keterangan ? ' – ' + e.keterangan : '');
+    tambah(hari, 'KAS', e.id, ket, masuk ? [D(akunKas, jumlah), K(lawan, jumlah)] : [D(lawan, jumlah), K(akunKas, jumlah)]);
+  });
+  // Pindah uang: pasangkan Keluar (asal) dengan Masuk (tujuan) lewat Ref, lalu lewat tanggal+jumlah; sisanya lewat akun perantara.
+  const keluar = pindah.filter(function (p) { return !p.masuk; });
+  const pasangkan = function (cocok) {
+    pindah.forEach(function (m) {
+      if (!m.masuk || m.terpakai) return;
+      const k = keluar.find(function (x) { return !x.terpakai && x.jumlah === m.jumlah && x.hari === m.hari && cocok(x, m); });
+      if (!k) return;
+      k.terpakai = true;
+      m.terpakai = true;
+      tambah(k.hari, 'PINDAH', String(k.e.ref || k.e.id || ''), k.e.keterangan || 'Pindah uang', [D(m.akun, m.jumlah), K(k.akun, k.jumlah)]);
+    });
+  };
+  pasangkan(function (k, m) { return String(k.e.ref || '').trim() !== '' && String(k.e.ref).trim() === String(m.e.ref || '').trim(); });
+  pasangkan(function () { return true; });
+  pindah.forEach(function (p) {
+    if (p.terpakai) return;
+    tambah(p.hari, 'PINDAH', String(p.e.id || ''), (p.e.keterangan || 'Pindah uang') + ' (pasangan tidak lengkap)',
+      p.masuk ? [D(p.akun, p.jumlah), K('PINDAH_TRANSIT', p.jumlah)] : [D('PINDAH_TRANSIT', p.jumlah), K(p.akun, p.jumlah)]);
+  });
+
+  // --- Gaji dari absen (akrual), digabung per hari ---
+  const perHari = {};
+  const urutHari = [];
+  (data.absen || []).forEach(function (a) {
+    const hari = String(a.tanggal).slice(0, 10);
+    if (!dipakai(hari) || !(a.nominal > 0)) return;
+    if (!perHari[hari]) { perHari[hari] = { nominal: 0, orang: {} }; urutHari.push(hari); }
+    perHari[hari].nominal += a.nominal;
+    perHari[hari].orang[a.karyawan] = true;
+  });
+  urutHari.forEach(function (hari) {
+    const g = perHari[hari];
+    tambah(hari, 'ABSEN', '', 'Gaji dari absen (' + Object.keys(g.orang).length + ' karyawan)', [D(AKUN_BEBAN_GAJI, g.nominal), K('UTANG_GAJI', g.nominal)]);
+  });
+
+  // --- Urutkan (stabil) & sisipkan saldo awal di paling depan ---
+  const urut = entri.map(function (e, i) { return { e: e, i: i }; });
+  urut.sort(function (a, b) { return a.e.tanggal < b.e.tanggal ? -1 : a.e.tanggal > b.e.tanggal ? 1 : a.i - b.i; });
+  const hasil = urut.map(function (x) { return x.e; });
+  const sa = data.saldoAwal || {};
+  const awal = { Tunai: bulatUang_(sa.Tunai), Bank: bulatUang_(sa.Bank), Persediaan: bulatUang_(sa.Persediaan) };
+  if (awal.Tunai || awal.Bank || awal.Persediaan) {
+    let tanggal = mulai || (hasil.length ? hasil[0].tanggal : dari);
+    if (tanggal > sampai) tanggal = sampai;
+    hasil.unshift({
+      tanggal: tanggal, sumber: 'SALDO_AWAL', ref: '', keterangan: 'Saldo awal pembukuan',
+      baris: [D('KAS_TUNAI', awal.Tunai), D('BANK', awal.Bank), D('PERSEDIAAN', awal.Persediaan), K('MODAL', awal.Tunai + awal.Bank + awal.Persediaan)]
+        .filter(function (b) { return b.d !== 0 || b.k !== 0; }),
+    });
+  }
+  return hasil;
+}
+
+/**
+ * Neraca per tanggal `sampai` dari jurnal. `dari` memisahkan laba sebelum periode (laba ditahan) dari laba periode ini.
+ * → {tanggal, aset:[{akun,nama,nilai}], totalAset, kewajiban:[...], totalKewajiban, modal:[{nama,nilai}], totalModal, seimbang, selisih}.
+ * Akun bernilai 0 tidak ditampilkan (kas tunai & bank selalu).
+ */
+function hitungNeraca_(jurnal, sampai, dari) {
+  const saldo = {};
+  let labaSebelum = 0;
+  let labaPeriode = 0;
+  jurnal.forEach(function (e) {
+    if (e.tanggal > sampai) return;
+    const sebelum = !!dari && e.tanggal < dari;
+    e.baris.forEach(function (b) {
+      const bersih = (b.d || 0) - (b.k || 0);
+      if (kelasAkun_(b.akun) === 'LABA') {
+        if (sebelum) labaSebelum -= bersih;
+        else labaPeriode -= bersih;
+      } else {
+        saldo[b.akun] = (saldo[b.akun] || 0) + bersih;
+      }
+    });
+  });
+  const ambil = function (daftar, tanda, selalu) {
+    return daftar.map(function (a) { return { akun: a, nama: namaAkun_(a), nilai: bulatUang_(tanda * (saldo[a] || 0)) }; })
+      .filter(function (x) { return x.nilai !== 0 || selalu.indexOf(x.akun) !== -1; });
+  };
+  const aset = ambil(AKUN_ASET, 1, ['KAS_TUNAI', 'BANK']);
+  const kewajiban = ambil(AKUN_KEWAJIBAN, -1, []);
+  const modal = [{ nama: 'Modal pemilik', nilai: bulatUang_(-(saldo.MODAL || 0)) }];
+  if (saldo.PRIVE) modal.push({ nama: 'Ambil uang pemilik', nilai: bulatUang_(-(saldo.PRIVE || 0)) });
+  if (labaSebelum) modal.push({ nama: 'Laba ditahan (sebelum periode ini)', nilai: bulatUang_(labaSebelum) });
+  modal.push({ nama: 'Laba periode ini', nilai: bulatUang_(labaPeriode) });
+  const jumlah = function (daftar) { return daftar.reduce(function (s, x) { return s + x.nilai; }, 0); };
+  const totalAset = jumlah(aset);
+  const totalKewajiban = jumlah(kewajiban);
+  const totalModal = jumlah(modal);
+  const selisih = totalAset - (totalKewajiban + totalModal);
+  return {
+    tanggal: sampai, aset: aset, totalAset: totalAset, kewajiban: kewajiban, totalKewajiban: totalKewajiban,
+    modal: modal, totalModal: totalModal, seimbang: Math.abs(selisih) < 1, selisih: selisih,
   };
 }
 

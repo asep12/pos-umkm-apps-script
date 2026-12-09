@@ -16,17 +16,19 @@ function laporanKeuangan(token, rentang) {
     let bacaDari = keu.tanggalMulaiKeuangan || '1970-01-01';
     if (bacaDari > r.sampai) bacaDari = r.sampai;
     const luas = { dari: bacaDari, sampai: r.sampai };
-    const jual = kumpulkanPenjualan_(luas, tz, { detailDari: r.dari });
+    // Detail (HPP) dibaca sejak awal pembukuan: jurnal & neraca butuh HPP seluruh riwayat untuk saldo persediaan dan laba ditahan.
+    const jual = kumpulkanPenjualan_(luas, tz, { detailDari: luas.dari });
     const toko = infoToko_(atur);
     return hitungLaporanKeuangan_({
       toko: { nama: toko.nama, alamat: toko.alamat, telepon: toko.telepon },
       mulai: keu.tanggalMulaiKeuangan,
-      saldoAwal: { Tunai: keu.saldoAwalTunai, Bank: keu.saldoAwalBank },
+      saldoAwal: { Tunai: keu.saldoAwalTunai, Bank: keu.saldoAwalBank, Persediaan: keu.saldoAwalPersediaan },
       trx: jual.trx,
       detail: jual.detail,
       kas: kumpulkanKas_(luas, tz, true),
       cocokkan: bacaCocokkan_(tz).entri,
       absen: bacaAbsen_(tz).baris,
+      persediaanFisik: hitungPersediaan_(daftarItemCache_()).nilai, // stok saat ini × harga beli, pembanding saldo persediaan pembukuan
     }, r.dari, r.sampai);
   });
 }

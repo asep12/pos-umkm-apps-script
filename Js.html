@@ -2685,6 +2685,70 @@
     return tglIndo(p.dari) + ' s.d. ' + tglIndo(p.sampai);
   }
 
+  /** Neraca per tanggal akhir periode: Aset | Kewajiban + Modal (bertumpuk di HP). Tanpa istilah debit/kredit. */
+  function bagianNeraca(d) {
+    const n = d.neraca;
+    const barisDari = (daftar) => daftar.map((x) => ({ label: x.nama, teks: rupiah(x.nilai), kelas: 'sub' }));
+    const kiri = tabelBertingkat([{ judul: true, label: 'Aset (yang dimiliki usaha)' }].concat(
+      barisDari(n.aset), [{ label: 'Total aset', teks: rupiah(n.totalAset), kelas: 'akhir' }]), false);
+    const kananBaris = [{ judul: true, label: 'Kewajiban (yang harus dibayar)' }]
+      .concat(n.kewajiban.length ? barisDari(n.kewajiban) : [{ label: 'Tidak ada', teks: rupiah(0), kelas: 'sub' }])
+      .concat([{ label: 'Jumlah kewajiban', teks: rupiah(n.totalKewajiban), kelas: 'total' }, { judul: true, label: 'Modal (milik pemilik)' }],
+        barisDari(n.modal), [{ label: 'Jumlah modal', teks: rupiah(n.totalModal), kelas: 'total' },
+          { label: 'Total kewajiban + modal', teks: rupiah(n.totalKewajiban + n.totalModal), kelas: 'akhir' }]);
+    const status = h('p', { class: 'neraca-status' },
+      n.seimbang ? lencanaTeks('lunas', '✓ Seimbang') : lencanaTeks('rugi', 'Tidak seimbang (selisih ' + rupiah(Math.abs(n.selisih)) + ')'),
+      h('span', { class: 'bantu', text: n.seimbang ? 'Total aset sama dengan kewajiban + modal.' : 'Ada catatan yang belum lengkap. Periksa catatan kas dan penjualan.' }));
+    const buku = n.aset.find((a) => a.akun === 'PERSEDIAAN');
+    const pf = d.persediaanFisik;
+    const catatanStok = pf && pf.selisih !== 0
+      ? h('p', { class: 'bantu catatan-stok', text: 'Persediaan menurut pembukuan ' + rupiah(buku ? buku.nilai : 0) + ', menurut data stok saat ini ' + rupiah(pf.nilai)
+        + ', selisih ' + rupiah(pf.selisih) + '. Selisih biasanya karena belanja stok belum dicatat di Keuangan › Catat, atau saldo awal persediaan belum diisi.' })
+      : null;
+    return h('section', { class: 'kartu' },
+      h('div', { class: 'kepala-kartu' }, h('h2', { text: 'Neraca' }), h('small', { text: 'posisi harta, kewajiban, dan modal per ' + tglIndo(n.tanggal) })),
+      status, h('div', { class: 'neraca-grid' }, kiri, h('div', null, tabelBertingkat(kananBaris, false))), catatanStok);
+  }
+
+  /** Jurnal umum untuk akuntan: dilipat; isinya baru dibuat saat dibuka (bisa ratusan entri). */
+  function bagianJurnal(d) {
+    const isi = h('div', { class: 'jurnal-isi' });
+    const det = h('details', { class: 'jurnal-umum' },
+      h('summary', null, h('span', { text: 'Jurnal umum (untuk akuntan)' }), h('small', { text: angka(d.jurnal.length) + ' entri' + (d.jurnalPenuh ? '+' : '') })), isi);
+    let sudah = false;
+    det.addEventListener('toggle', () => {
+      if (!det.open || sudah) return;
+      sudah = true;
+      isi.replaceChildren(...isiJurnal(d));
+    });
+    return h('section', { class: 'kartu jurnal-kartu' }, det);
+  }
+
+  function isiJurnal(d) {
+    const bantu = h('p', { class: 'bantu', text: 'Dibuat otomatis dari penjualan, kas, absen, dan saldo awal; tidak perlu diisi. Penjualan digabung per hari dan metode bayar.' });
+    if (!d.jurnal.length) return [bantu, h('p', { class: 'bantu', style: 'margin:0', text: 'Belum ada kejadian keuangan pada periode ini.' })];
+    const totalD = d.jurnal.reduce((s, e) => s + e.baris.reduce((t, b) => t + b.d, 0), 0);
+    const totalK = d.jurnal.reduce((s, e) => s + e.baris.reduce((t, b) => t + b.k, 0), 0);
+    const peringatan = d.jurnalPenuh
+      ? h('p', { class: 'banner', role: 'status' }, h('span', { text: 'Hanya ' + angka(d.jurnal.length) + ' entri pertama yang ditampilkan. Persempit periodenya untuk melihat sisanya.' })) : null;
+    const tabel = h('table', { class: 'tabel-data jurnal-tabel' },
+      h('thead', null, h('tr', null, h('th', { text: 'Tanggal' }), h('th', { text: 'Keterangan' }), h('th', { text: 'Akun' }),
+        h('th', { class: 'kanan', text: 'Debit' }), h('th', { class: 'kanan', text: 'Kredit' }))),
+      d.jurnal.map((e) => h('tbody', { class: 'entri' }, e.baris.map((b, i) => h('tr', null,
+        i === 0 ? h('td', { class: 'tgl', rowspan: e.baris.length, text: tglPendek(e.tanggal) }) : null,
+        i === 0 ? h('td', { class: 'ket', rowspan: e.baris.length }, e.keterangan, e.ref ? h('small', { text: e.ref }) : null) : null,
+        h('td', { class: b.k > 0 && !b.d ? 'akun kredit' : 'akun', text: b.nama }),
+        h('td', { class: 'kanan', text: b.d ? angka(b.d) : '' }),
+        h('td', { class: 'kanan', text: b.k ? angka(b.k) : '' }))))),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 3, text: 'Jumlah' }), h('td', { class: 'kanan', text: angka(totalD) }), h('td', { class: 'kanan', text: angka(totalK) }))));
+    const kartu = d.jurnal.map((e) => h('li', { class: 'kartu-ring' },
+      h('div', { class: 'atas' }, h('b', { text: tglPendek(e.tanggal) + ' · ' + e.keterangan })),
+      h('dl', null, e.baris.map((b) => [
+        h('dt', { class: b.k > 0 && !b.d ? 'kredit' : null, text: b.nama }),
+        h('dd', { text: (b.d ? 'Debit ' + rupiah(b.d) : 'Kredit ' + rupiah(b.k)) })]).flat())));
+    return [bantu, peringatan, h('ol', { class: 'daftar-ring hanya-hp' }, ...kartu), h('div', { class: 'tabel-gulung hanya-desktop' }, tabel)];
+  }
+
   function renderLaporanKeu(d) {
     const rs = d.ringkasan;
     const lr = d.labaRugi;
@@ -2769,6 +2833,9 @@
       d.dompet.map((x) => ({ sel: [x.nama, rupiah(x.awal), rupiah(x.masuk), rupiah(x.keluar), rupiah(x.akhir)] })),
       ['Total', rupiah(jumlahDompet('awal')), rupiah(jumlahDompet('masuk')), rupiah(jumlahDompet('keluar')), rupiah(jumlahDompet('akhir'))])));
 
+    // 5b. Neraca & jurnal umum
+    hasil.push(bagianNeraca(d), bagianJurnal(d));
+
     // 6. Penjualan per metode bayar
     hasil.push(bagian('Penjualan per metode bayar', null, d.penjualanPerMetode.length
       ? h('div', { class: 'tabel-gulung' }, tabelData([{ judul: 'Metode' }, { judul: 'Nota', kanan: true }, { judul: 'Total', kanan: true }],
@@ -2830,6 +2897,21 @@
     tambah('PENGELUARAN & PEMASUKAN KAS');
     tambah('Tanggal', 'Jenis', 'Kategori', 'Kelompok', 'Dompet', 'Jumlah', 'Keterangan', 'Oleh', 'Status');
     d.pengeluaran.forEach((k) => tambah(k.tanggal, k.jenis, k.kategori, k.kelompok, k.dompet, k.jumlah, k.keterangan, k.user, k.status === 'Batal' ? 'Dibatalkan' : 'Aktif'));
+    const n = d.neraca;
+    tambah();
+    tambah('NERACA PER ' + n.tanggal);
+    tambah('Bagian', 'Akun', 'Nilai');
+    n.aset.forEach((x) => tambah('Aset', x.nama, x.nilai));
+    tambah('Aset', 'Total aset', n.totalAset);
+    n.kewajiban.forEach((x) => tambah('Kewajiban', x.nama, x.nilai));
+    tambah('Kewajiban', 'Jumlah kewajiban', n.totalKewajiban);
+    n.modal.forEach((x) => tambah('Modal', x.nama, x.nilai));
+    tambah('Modal', 'Jumlah modal', n.totalModal);
+    tambah('Status', n.seimbang ? 'Seimbang' : 'Tidak seimbang', n.selisih);
+    tambah();
+    tambah('JURNAL UMUM' + (d.jurnalPenuh ? ' (hanya ' + d.jurnal.length + ' entri pertama)' : ''));
+    tambah('Tanggal', 'Keterangan', 'Ref', 'Akun', 'Debit', 'Kredit');
+    d.jurnal.forEach((e) => e.baris.forEach((b) => tambah(e.tanggal, e.keterangan, e.ref, b.nama, b.d, b.k)));
     return baris.join('\r\n');
   }
 
@@ -3155,12 +3237,13 @@
       const t = await api('getPengaturan');
       $('#sa-tunai').value = t.saldoAwalTunai ? angka(t.saldoAwalTunai) : '';
       $('#sa-bank').value = t.saldoAwalBank ? angka(t.saldoAwalBank) : '';
+      $('#sa-persediaan').value = t.saldoAwalPersediaan ? angka(t.saldoAwalPersediaan) : '';
       $('#sa-tanggal').value = t.tanggalMulaiKeuangan || '';
     } catch (g) {
       tanganiGalat(g, $('#sa-pesan'));
     }
   }
-  ['#sa-tunai', '#sa-bank'].forEach((s) => $(s).addEventListener('input', formatInputUang));
+  ['#sa-tunai', '#sa-bank', '#sa-persediaan'].forEach((s) => $(s).addEventListener('input', formatInputUang));
 
   $('#form-saldo').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -3173,7 +3256,8 @@
         // Ambil pengaturan terbaru agar kunci lain (nama toko, pajak, dll.) tidak tertimpa data lama.
         const t = await api('getPengaturan');
         const r = await api('simpanPengaturan', Object.assign(payloadAtur(t, t.mode), {
-          saldoAwalTunai: parseUang($('#sa-tunai').value), saldoAwalBank: parseUang($('#sa-bank').value), tanggalMulaiKeuangan: tanggal,
+          saldoAwalTunai: parseUang($('#sa-tunai').value), saldoAwalBank: parseUang($('#sa-bank').value),
+          saldoAwalPersediaan: parseUang($('#sa-persediaan').value), tanggalMulaiKeuangan: tanggal,
         }));
         S.toko = Object.assign(S.toko, r);
         keuSt.basi = true;

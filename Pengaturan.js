@@ -17,6 +17,7 @@ function pengaturanDefault_() {
     WAJIB_BUKA_KASIR: 'Tidak',
     SALDO_AWAL_TUNAI: 0,
     SALDO_AWAL_BANK: 0,
+    SALDO_AWAL_PERSEDIAAN: 0,
     TANGGAL_MULAI_KEUANGAN: '',
     VERSI: VERSI,
   };
@@ -60,6 +61,7 @@ function infoToko_(atur) {
     zonaWaktu: zonaWaktu_(atur),
     saldoAwalTunai: keuanganDariPengaturan_(atur).saldoAwalTunai,
     saldoAwalBank: keuanganDariPengaturan_(atur).saldoAwalBank,
+    saldoAwalPersediaan: keuanganDariPengaturan_(atur).saldoAwalPersediaan,
     tanggalMulaiKeuangan: keuanganDariPengaturan_(atur).tanggalMulaiKeuangan,
     versi: VERSI,
   };

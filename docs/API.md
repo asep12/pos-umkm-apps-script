@@ -42,8 +42,8 @@ Role: `P` = publik (tanpa token), `K` = Kasir & Admin, `A` = Admin saja. Fase = 
 | `infoSesi(token)` | K | 1 | → `{username, nama, role, wajibGantiPin}` |
 | `gantiPin(token, pinLama, pinBaru)` * | K | 1 | → `true` (satu-satunya fungsi yang lolos saat wajib ganti PIN). PIN baru: Kasir 4–6 digit, Admin 6 digit |
 | `muatAwal(token)` * | K | 1 | → `{toko, sesi, items, kategori, jumlahMenipis, shiftAktif}`; items = aktif & bukan Bahan, tiap item membawa `porsiTersedia` (lihat `listItem`); `toko` memuat `fitur` (jenis usaha) & saldo awal; `jumlahMenipis` 0 untuk Kasir; `shiftAktif` = `{id, buka}` atau null |
-| `getPengaturan(token)` | K | 1 | → `{nama, alamat, telepon, footer, lebarStruk, mode, fitur:{mode, resep, bill, tipeBoleh[]}, pajakPersen, prefixNota, izinkanStokMinus, wajibBukaKasir, zonaWaktu, saldoAwalTunai, saldoAwalBank, tanggalMulaiKeuangan, versi}`; `mode` = Retail (Toko barang) / F&B (Kafe) / Campuran |
-| `simpanPengaturan(token, obj)` | A | 2 | bentuk sama dengan `getPengaturan` (tanpa `versi`) → pengaturan baru; langsung berlaku (cache di-invalidasi). Kunci keuangan `saldoAwalTunai`, `saldoAwalBank` (≥ 0), `tanggalMulaiKeuangan` (`YYYY-MM-DD` atau kosong) hanya disimpan bila dikirim |
+| `getPengaturan(token)` | K | 1 | → `{nama, alamat, telepon, footer, lebarStruk, mode, fitur:{mode, resep, bill, tipeBoleh[]}, pajakPersen, prefixNota, izinkanStokMinus, wajibBukaKasir, zonaWaktu, saldoAwalTunai, saldoAwalBank, saldoAwalPersediaan, tanggalMulaiKeuangan, versi}`; `mode` = Retail (Toko barang) / F&B (Kafe) / Campuran |
+| `simpanPengaturan(token, obj)` | A | 2 | bentuk sama dengan `getPengaturan` (tanpa `versi`) → pengaturan baru; langsung berlaku (cache di-invalidasi). Kunci keuangan `saldoAwalTunai`, `saldoAwalBank`, `saldoAwalPersediaan` (≥ 0), `tanggalMulaiKeuangan` (`YYYY-MM-DD` atau kosong) hanya disimpan bila dikirim |
 | `listPengguna(token)` * | A | 2 | → `[{username, nama, role, aktif, gantiPin}]` (tanpa hash/salt) |
 | `simpanPengguna(token, user)` * | A | 2 | `{baru, username, nama, role, aktif, resetPin}` → `{pengguna, pinSementara}`; `pinSementara` hanya ada untuk pengguna baru/reset PIN. Tidak bisa menonaktifkan/menurunkan diri sendiri; minimal 1 Admin aktif |
 | `listItem(token, filter)` | K | 1 | `{q, tipe, kategori, aktif}` → `[item]` + `menipis` + `porsiTersedia` (hanya Menu dilacak: jumlah porsi utuh dari bahan terlacak paling sedikit, stok negatif = 0; `null` bila tanpa resep/bahan terlacak); Admin juga `hargaBeli`, `margin` (Kasir: hanya item aktif, tanpa harga beli) |
@@ -130,3 +130,9 @@ Respons `data` (juga dipakai `getNota`):
   stokBaru: { 'ITM-0001': 8 },     // untuk memperbarui grid tanpa reload
   teks: ['   Toko Contoh', ...] }     // baris struk polos (32/48 kolom) untuk printer thermal (RawBT)
 ```
+
+`laporanKeuangan` bertambah (v1.12, jurnal & neraca; field lama tidak berubah, urutan field baru di belakang):
+- `neraca:{tanggal (=sampai), aset[{akun,nama,nilai}], totalAset, kewajiban[{akun,nama,nilai}], totalKewajiban, modal[{nama,nilai}] (Modal pemilik, Ambil uang pemilik (negatif), Laba ditahan (sebelum periode ini), Laba periode ini), totalModal, seimbang (|selisih|<1), selisih}`; akun bernilai 0 tidak ada (kas tunai & bank selalu).
+- `jurnal:[{tanggal:'yyyy-MM-dd', sumber:'SALDO_AWAL'|'PENJUALAN'|'MDR'|'KAS'|'PINDAH'|'ABSEN', ref, keterangan, baris:[{akun, nama, d, k}]}]` — entri dalam periode, terurut tanggal, maks 1000 (`jurnalPenuh:true` bila terpotong; neraca tetap dari semua entri). Kode akun: `KAS_TUNAI, BANK, PERSEDIAAN, PERALATAN, KASBON, UTANG_GAJI, PAJAK, MODAL, PRIVE, PENJUALAN, HPP, PDPT_LAIN:<kategori>, BEBAN:<kategori>` (+ `PINDAH_TRANSIT` hanya bila pasangan pindah uang tak lengkap).
+- `persediaanFisik:{nilai, selisih}` — nilai stok saat ini (stok × harga beli, `hitungPersediaan_`) dan selisihnya terhadap saldo `PERSEDIAAN` pembukuan (fisik − pembukuan).
+`getPengaturan`/`simpanPengaturan` bertambah `saldoAwalPersediaan` (kunci sheet `SALDO_AWAL_PERSEDIAAN`, hanya disimpan bila dikirim).

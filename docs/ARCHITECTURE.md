@@ -79,12 +79,15 @@ agar kolom Stok yang ditulis ulang tidak menimpa perubahan lain.
 ```
 Admin → laporanKeuangan({dari, sampai})   (maks 366 hari)
 ├─ bacaDari = TANGGAL_MULAI_KEUANGAN (atau 1970 bila kosong), dibatasi ≤ sampai
-├─ kumpulkanPenjualan_({bacaDari..sampai}, {detailDari: dari})   → Transaksi mundur sekali; Detail hanya untuk nota dalam periode
+├─ kumpulkanPenjualan_({bacaDari..sampai}, {detailDari: bacaDari}) → Transaksi mundur sekali; Detail untuk semua nota sejak awal pembukuan (HPP jurnal/neraca)
 ├─ kumpulkanKas_(luas, tz, sertakanBatal)                        → sheet Kas dibaca penuh sekali
 ├─ bacaCocokkan_()                                               → sheet Cocokkan kecil, dibaca penuh (kosong bila belum ada)
 └─ hitungLaporanKeuangan_()  (murni): saldo awal + mutasi sebelum `dari` = saldo awal periode;
-   laba rugi, arus kas (operasi/investasi/pendanaan), saldo per dompet, rincian per hari (≤ 62 hari) atau bulan, catatan
+   laba rugi, arus kas (operasi/investasi/pendanaan), saldo per dompet, rincian per hari (≤ 62 hari) atau bulan, catatan,
+   lalu jurnalKeuangan_() → hitungNeraca_() (neraca per `sampai`, jurnal periode maks 1000 entri) + persediaanFisik (hitungPersediaan_ stok saat ini)
 ```
+
+Jurnal & neraca dihitung ulang tiap laporan, tidak disimpan. `jurnalKeuangan_` mengubah penjualan (digabung per hari × metode), Cocokkan (MDR), Kas (tiap kelompok, pindah uang berpasangan), Absen (digabung per hari) dan saldo awal (tunai, bank, persediaan) menjadi entri seimbang dengan akun tetap; `hitungNeraca_` menjumlahkan saldo akun dan memisahkan laba ditahan (sebelum `dari`) dari laba periode ini. Layar: `bagianNeraca`/`bagianJurnal` di Js.html (jurnal dilipat, dibuat saat dibuka).
 
 Aturan hitung: penjualan Tunai → dompet Tunai; QRIS/Transfer → dompet Bank (bruto), potongan MDR dari Cocokkan mengurangi Bank & menjadi beban; penjualan bersih tanpa pajak; belanja stok tidak mengurangi laba; pindah uang tidak masuk total arus kas (lihat `spek.md` §14). Cocokkan yang `belum`/`berubah` dianggap potongan Rp 0.
 

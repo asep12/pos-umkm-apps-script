@@ -845,6 +845,147 @@ function daftarKasusTes_() {
       samaDengan_([p.dari, p.sampai, p.dompet], ['2026-12-01', '2026-12-03', 'Tunai']);
       harusGalat_(function () { normalisasiBayarPeriode_({ karyawan: 'K', dari: '2026-12-05', sampai: '2026-12-03' }, '2026-12-03'); }, 'VALIDASI');
     },
+    'jurnalKeuangan_: tiap jenis kejadian menjadi entri seimbang dengan akun tetap': function () {
+      const d = dataUjiKeuangan_();
+      d.saldoAwal.Persediaan = 50000;
+      const J = jurnalKeuangan_(d, '2026-12-01', '2026-12-03');
+      J.forEach(function (e) {
+        const dk = e.baris.reduce(function (s, b) { return [s[0] + b.d, s[1] + b.k]; }, [0, 0]);
+        samaDengan_(dk[0], dk[1], 'entri ' + e.sumber + ' ' + e.ref + ' seimbang');
+        samaDengan_(e.baris.every(function (b) { return Number.isInteger(b.d) && Number.isInteger(b.k) && b.nama; }), true, 'angka bulat & ada nama');
+      });
+      const baris = function (e) { return e.baris.map(function (b) { return b.akun + ' D' + b.d + ' K' + b.k; }); };
+      const cari = function (sumber, ref) { return J.filter(function (e) { return e.sumber === sumber && e.ref === ref; })[0]; };
+      // Saldo awal di paling depan, pada tanggal kejadian paling awal (mulai kosong): kas, bank, persediaan ↔ modal.
+      samaDengan_([J[0].sumber, J[0].tanggal], ['SALDO_AWAL', '2026-11-29']);
+      samaDengan_(baris(J[0]), ['KAS_TUNAI D100000 K0', 'BANK D20000 K0', 'PERSEDIAAN D50000 K0', 'MODAL D0 K170000']);
+      // Penjualan QRIS 2 Des: bank bruto, penjualan bersih, pajak terpisah, HPP ↔ persediaan.
+      samaDengan_(baris(cari('PENJUALAN', 'B')), ['BANK D55000 K0', 'PENJUALAN D0 K50000', 'PAJAK D0 K5000', 'HPP D15000 K0', 'PERSEDIAAN D0 K15000']);
+      samaDengan_(baris(cari('PENJUALAN', 'A')), ['KAS_TUNAI D90000 K0', 'PENJUALAN D0 K90000', 'HPP D40000 K0', 'PERSEDIAAN D0 K40000']);
+      samaDengan_(J.filter(function (e) { return e.sumber === 'PENJUALAN'; }).length, 3, 'nota Batal tidak masuk');
+      samaDengan_(baris(J.filter(function (e) { return e.sumber === 'MDR'; })[0]), ['BEBAN:Biaya admin bank & MDR D1000 K0', 'BANK D0 K1000']);
+      samaDengan_(baris(cari('KAS', 'K1')), ['PERSEDIAAN D30000 K0', 'KAS_TUNAI D0 K30000']);
+      samaDengan_(baris(cari('KAS', 'K2')), ['BEBAN:Sewa tempat D20000 K0', 'BANK D0 K20000']);
+      samaDengan_(baris(cari('KAS', 'K3')), ['PERALATAN D10000 K0', 'KAS_TUNAI D0 K10000']);
+      samaDengan_(baris(cari('KAS', 'K4')), ['BANK D100000 K0', 'MODAL D0 K100000']);
+      samaDengan_(baris(cari('KAS', 'K5')), ['PRIVE D25000 K0', 'KAS_TUNAI D0 K25000']);
+      samaDengan_(baris(cari('KAS', 'K8')), ['KAS_TUNAI D7000 K0', 'PDPT_LAIN:Pendapatan lain D0 K7000']);
+      samaDengan_(cari('KAS', 'K6'), undefined, 'kas Batal diabaikan');
+      // Pindah uang: satu entri berpasangan (tanpa Ref: dipasangkan lewat tanggal + jumlah), tidak dobel.
+      const pindah = J.filter(function (e) { return e.sumber === 'PINDAH'; });
+      samaDengan_(pindah.length, 1);
+      samaDengan_(baris(pindah[0]), ['BANK D50000 K0', 'KAS_TUNAI D0 K50000']);
+      // Terurut tanggal.
+      samaDengan_(J.every(function (e, i) { return i === 0 || J[i - 1].tanggal <= e.tanggal; }), true, 'terurut');
+      // Tanggal mulai pembukuan: saldo awal pada tanggal itu, kejadian sebelumnya dibuang.
+      d.mulai = '2026-12-01';
+      const J2 = jurnalKeuangan_(d, '2026-12-01', '2026-12-03');
+      samaDengan_([J2[0].sumber, J2[0].tanggal, J2.some(function (e) { return e.ref === 'D' || e.ref === 'K7'; })], ['SALDO_AWAL', '2026-12-01', false]);
+      // Tanpa saldo awal & tanpa kejadian: jurnal kosong.
+      samaDengan_(jurnalKeuangan_({ mulai: '', saldoAwal: {}, trx: [], detail: [], kas: [], cocokkan: [] }, '2026-12-01', '2026-12-05'), []);
+    },
+    'jurnalKeuangan_: karyawan (absen, bayar gaji, kasbon, kasbon kembali tunai & potong gaji) & pindah uang dengan Ref': function () {
+      const kas = function (id, tgl, jenis, kategori, jumlah, dompet, ref) {
+        return { id: id, tanggal: tgl + ' 11:00', jenis: jenis, kategori: kategori, jumlah: jumlah, dompet: dompet, status: '', keterangan: '', user: 'admin', ref: ref || '' };
+      };
+      const d = { mulai: '', saldoAwal: {}, trx: [], detail: [], cocokkan: [],
+        absen: [{ tanggal: '2026-12-02', karyawan: 'KRY-001', nominal: 50000 }, { tanggal: '2026-12-02', karyawan: 'KRY-002', nominal: 20000 }],
+        kas: [
+          kas('G1', '2026-12-02', 'Keluar', 'Bayar gaji karyawan', 30000, 'Tunai'),
+          kas('B1', '2026-12-02', 'Keluar', 'Kasbon karyawan', 20000, 'Bank'),
+          kas('KB1', '2026-12-03', 'Masuk', 'Kasbon dikembalikan', 5000, 'Tunai'),
+          kas('KB2', '2026-12-03', 'Masuk', 'Kasbon dikembalikan', 4000, 'Potong gaji'),
+          kas('P1', '2026-12-03', 'Keluar', 'Pindah uang', 7000, 'Bank', 'P1'), kas('P2', '2026-12-03', 'Masuk', 'Pindah uang', 7000, 'Tunai', 'P1'),
+          kas('P3', '2026-12-03', 'Keluar', 'Pindah uang', 3000, 'Tunai', 'P3'), // pasangan hilang
+        ] };
+      const J = jurnalKeuangan_(d, '2026-12-01', '2026-12-03');
+      const baris = function (e) { return e.baris.map(function (b) { return b.akun + ' D' + b.d + ' K' + b.k; }); };
+      const sumber = function (s) { return J.filter(function (e) { return e.sumber === s; }); };
+      samaDengan_(sumber('ABSEN').length, 1, 'absen digabung per hari');
+      samaDengan_(baris(sumber('ABSEN')[0]), ['BEBAN:Gaji karyawan (dari absen) D70000 K0', 'UTANG_GAJI D0 K70000']);
+      const kasPer = function (id) { return baris(J.filter(function (e) { return e.ref === id; })[0]); };
+      samaDengan_(kasPer('G1'), ['UTANG_GAJI D30000 K0', 'KAS_TUNAI D0 K30000']);
+      samaDengan_(kasPer('B1'), ['KASBON D20000 K0', 'BANK D0 K20000']);
+      samaDengan_(kasPer('KB1'), ['KAS_TUNAI D5000 K0', 'KASBON D0 K5000']);
+      samaDengan_(kasPer('KB2'), ['UTANG_GAJI D4000 K0', 'KASBON D0 K4000']);
+      samaDengan_(baris(sumber('PINDAH').filter(function (e) { return e.ref === 'P1'; })[0]), ['KAS_TUNAI D7000 K0', 'BANK D0 K7000']);
+      samaDengan_(baris(sumber('PINDAH').filter(function (e) { return e.ref === 'P3'; })[0]).join('|'), 'PINDAH_TRANSIT D3000 K0|KAS_TUNAI D0 K3000');
+      const N = hitungNeraca_(J, '2026-12-03', '2026-12-01');
+      samaDengan_(N.seimbang, true, 'tetap seimbang walau pasangan pindah hilang');
+      samaDengan_(N.aset.map(function (a) { return a.akun + ':' + a.nilai; }), ['KAS_TUNAI:-21000', 'BANK:-27000', 'KASBON:11000', 'PINDAH_TRANSIT:3000']);
+      samaDengan_(N.kewajiban.map(function (a) { return a.akun + ':' + a.nilai; }), ['UTANG_GAJI:36000']);
+    },
+    'hitungNeraca_: seimbang dengan penjualan+pajak+MDR+stok+aset+prive+modal+pindah, laba ditahan vs periode, kas batal diabaikan': function () {
+      const d = dataUjiKeuangan_();
+      d.saldoAwal.Persediaan = 50000;
+      const J = jurnalKeuangan_(d, '2026-12-01', '2026-12-03');
+      const N = hitungNeraca_(J, '2026-12-03', '2026-12-01');
+      samaDengan_(N.aset.map(function (a) { return a.akun + ':' + a.nilai; }), ['KAS_TUNAI:127000', 'BANK:204000', 'PERSEDIAAN:15001', 'PERALATAN:10000']);
+      samaDengan_(N.kewajiban.map(function (a) { return a.akun + ':' + a.nilai; }), ['PAJAK:5000']);
+      samaDengan_(N.modal, [
+        { nama: 'Modal pemilik', nilai: 270000 }, { nama: 'Ambil uang pemilik', nilai: -25000 },
+        { nama: 'Laba ditahan (sebelum periode ini)', nilai: 35001 }, { nama: 'Laba periode ini', nilai: 71000 }]);
+      samaDengan_([N.totalAset, N.totalKewajiban, N.totalModal, N.seimbang, N.selisih, N.tanggal], [356001, 5000, 351001, true, 0, '2026-12-03']);
+      // Tanpa pemisahan periode: semua laba menjadi "Laba periode ini".
+      const N2 = hitungNeraca_(J, '2026-12-03');
+      samaDengan_(N2.modal.map(function (m) { return m.nama; }), ['Modal pemilik', 'Ambil uang pemilik', 'Laba periode ini']);
+      samaDengan_(N2.modal[2].nilai, 106001);
+      // Neraca di tengah periode hanya memuat kejadian sampai tanggal itu.
+      const N3 = hitungNeraca_(J, '2026-12-01', '2026-12-01');
+      samaDengan_([N3.seimbang, N3.aset[0].nilai], [true, 100000 + 5000 + 40000 + 90000 - 30000]);
+      // Kosong: kas tunai & bank tetap tampil, seimbang.
+      const N0 = hitungNeraca_([], '2026-12-03', '2026-12-01');
+      samaDengan_([N0.aset.map(function (a) { return a.akun; }), N0.kewajiban, N0.seimbang], [['KAS_TUNAI', 'BANK'], [], true]);
+    },
+    'hitungLaporanKeuangan_: jurnal & neraca konsisten dengan laba, dompet, gaji belum dibayar dan kasbon': function () {
+      const kas = function (id, tgl, jenis, kategori, jumlah, dompet) {
+        return { id: id, tanggal: tgl + ' 11:00', jenis: jenis, kategori: kategori, jumlah: jumlah, dompet: dompet, status: '', keterangan: '', user: 'admin', karyawan: 'KRY-001', ref: '' };
+      };
+      const d = dataUjiKeuangan_();
+      d.saldoAwal.Persediaan = 25000;
+      d.persediaanFisik = 40000;
+      d.absen = [{ tanggal: '2026-12-02', karyawan: 'KRY-001', nominal: 50000 }, { tanggal: '2026-12-03', karyawan: 'KRY-001', nominal: 30000 }];
+      d.kas = d.kas.concat([
+        kas('G1', '2026-12-02', 'Keluar', 'Bayar gaji karyawan', 30000, 'Tunai'), kas('B1', '2026-12-02', 'Keluar', 'Kasbon karyawan', 20000, 'Tunai'),
+        kas('KB1', '2026-12-03', 'Masuk', 'Kasbon dikembalikan', 5000, 'Tunai'), kas('KB2', '2026-12-03', 'Masuk', 'Kasbon dikembalikan', 4000, 'Potong gaji'),
+        kas('X1', '2026-12-03', 'Keluar', 'Listrik, air & internet', 8000, 'Bank', ''),
+      ]);
+      [['2026-12-01', '2026-12-03'], ['2026-12-02', '2026-12-03'], ['2026-11-01', '2026-12-03'], ['2026-12-03', '2026-12-03']].forEach(function (r) {
+        const L = hitungLaporanKeuangan_(d, r[0], r[1]);
+        const pesan = ' (' + r[0] + '..' + r[1] + ')';
+        // Laba dari jurnal periode = laba bersih laporan; juga = "Laba periode ini" di neraca.
+        let labaJurnal = 0;
+        L.jurnal.forEach(function (e) {
+          e.baris.forEach(function (b) { if (kelasAkun_(b.akun) === 'LABA') labaJurnal += b.k - b.d; });
+        });
+        samaDengan_(labaJurnal, L.labaRugi.labaBersih, 'laba jurnal' + pesan);
+        samaDengan_(L.neraca.modal[L.neraca.modal.length - 1].nilai, L.labaRugi.labaBersih, 'laba periode di neraca' + pesan);
+        const aset = function (akun) { const a = L.neraca.aset.filter(function (x) { return x.akun === akun; })[0]; return a ? a.nilai : 0; };
+        samaDengan_([aset('KAS_TUNAI'), aset('BANK')], [L.dompet[0].akhir, L.dompet[1].akhir], 'dompet' + pesan);
+        samaDengan_(aset('KAS_TUNAI') + aset('BANK'), L.ringkasan.saldoKasAkhir, 'saldo kas' + pesan);
+        const gaji = L.neraca.kewajiban.filter(function (x) { return x.akun === 'UTANG_GAJI'; });
+        samaDengan_(gaji.length ? gaji[0].nilai : 0, L.ringkasan.gajiBelumDibayar, 'utang gaji' + pesan);
+        samaDengan_(aset('KASBON'), L.ringkasan.kasbonBeredar, 'kasbon' + pesan);
+        samaDengan_([L.neraca.seimbang, L.neraca.selisih], [true, 0], 'neraca seimbang' + pesan);
+        samaDengan_(L.jurnal.every(function (e) { return e.tanggal >= r[0] && e.tanggal <= r[1]; }), true, 'jurnal hanya entri periode' + pesan);
+      });
+      const L = hitungLaporanKeuangan_(d, '2026-12-01', '2026-12-03');
+      samaDengan_([L.ringkasan.gajiBelumDibayar, L.ringkasan.kasbonBeredar], [46000, 11000]);
+      // Persediaan: awal 25.000 + belanja 30.000 − HPP (9.999 + 40.000 + 15.000) = −9.999; fisik 40.000 → selisih 49.999.
+      samaDengan_(L.neraca.aset.filter(function (a) { return a.akun === 'PERSEDIAAN'; })[0].nilai, -9999);
+      samaDengan_(L.persediaanFisik, { nilai: 40000, selisih: 49999 });
+      samaDengan_(L.jurnalPenuh, false);
+      // Tanpa data stok fisik: null. Batas 1000 entri: penanda jurnalPenuh, neraca tetap dihitung dari semua entri.
+      const tanpa = dataUjiKeuangan_();
+      samaDengan_(hitungLaporanKeuangan_(tanpa, '2026-12-01', '2026-12-03').persediaanFisik, null);
+      const banyak = dataUjiKeuangan_();
+      for (let i = 0; i < 1100; i++) {
+        banyak.kas.push({ id: 'Z' + i, tanggal: '2026-12-02 12:00', jenis: 'Keluar', kategori: 'Operasional', jumlah: 100, dompet: 'Tunai', status: '', keterangan: '', user: 'a' });
+      }
+      const LB = hitungLaporanKeuangan_(banyak, '2026-12-01', '2026-12-03');
+      samaDengan_([LB.jurnal.length, LB.jurnalPenuh, LB.neraca.seimbang], [1000, true, true]);
+      samaDengan_(LB.neraca.aset[0].nilai, LB.dompet[0].akhir);
+    },
     'normalisasiCocokkan_ & normalisasiKeuangan_: validasi': function () {
       harusGalat_(function () { normalisasiCocokkan_([], '2026-12-03'); }, 'VALIDASI');
       harusGalat_(function () { normalisasiCocokkan_([{ tanggal: '2026-12-01', metode: 'Tunai', diterima: 1 }], '2026-12-03'); }, 'VALIDASI');
@@ -855,6 +996,8 @@ function daftarKasusTes_() {
       }, 'VALIDASI');
       samaDengan_(normalisasiCocokkan_([{ tanggal: '2026-12-01', metode: 'Transfer', diterima: '1000.4' }], '2026-12-03'), [{ tanggal: '2026-12-01', metode: 'Transfer', diterima: 1000 }]);
       samaDengan_(normalisasiKeuangan_({ saldoAwalTunai: '50000', tanggalMulaiKeuangan: '2026-01-01' }), { SALDO_AWAL_TUNAI: 50000, TANGGAL_MULAI_KEUANGAN: '2026-01-01' });
+      samaDengan_(normalisasiKeuangan_({ saldoAwalPersediaan: '75000.4' }), { SALDO_AWAL_PERSEDIAAN: 75000 });
+      harusGalat_(function () { normalisasiKeuangan_({ saldoAwalPersediaan: -5 }); }, 'VALIDASI');
       samaDengan_(normalisasiKeuangan_({}), {});
       harusGalat_(function () { normalisasiKeuangan_({ saldoAwalBank: -1 }); }, 'VALIDASI');
       harusGalat_(function () { normalisasiKeuangan_({ tanggalMulaiKeuangan: '01/01/2026' }); }, 'VALIDASI');
