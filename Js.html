@@ -2098,7 +2098,7 @@
         { judul: 'HPP', kanan: true }, { judul: 'Laba', kanan: true }, { judul: 'Margin', kanan: true }, { judul: 'Catatan' }],
       urut.map((x, i) => [String(i + 1), x.nama, x.kategori || x.tipe || '-', angka(x.qty), rupiah(x.omzet), rupiah(x.hpp), rupiah(x.laba),
         x.margin === null ? '-' : persen(x.margin), tandai(x)])));
-    $$('tbody tr', tabel).forEach((tr, i) => { if (tandai(urut[i]) === 'RUGI') tr.classList.add('baris-galat'); });
+    Array.from(tabel.querySelectorAll('tbody tr')).forEach((tr, i) => { if (tandai(urut[i]) === 'RUGI') tr.classList.add('baris-galat'); });
   }
 
   $('#lp-urut-item').addEventListener('change', renderLabaItem);
