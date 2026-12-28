@@ -3414,7 +3414,7 @@
       inputmode: 'decimal', placeholder: '0', autocomplete: 'off', value: b.lembur ? String(b.lembur).replace('.', ',') : '',
       'aria-label': 'Lembur dalam jam, ' + b.nama,
     });
-    const ket = h('input', { maxlength: 200, placeholder: 'Keterangan (opsional)', value: b.keterangan || '', 'aria-label': 'Keterangan ' + b.nama });
+    const ket = h('input', { maxlength: 200, placeholder: 'opsional', value: b.keterangan || '', 'aria-label': 'Keterangan ' + b.nama });
     const kotak1 = h('label', { class: 'kotak-sesi' }, cb1, h('span', { text: 'S1' }));
     const kotak2 = h('label', { class: 'kotak-sesi' }, cb2, h('span', { text: 'S2' }));
     const nilaiNominal = h('b', { text: rupiah(b.nominal) });

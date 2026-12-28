@@ -365,7 +365,8 @@
   .kontrol-qty input { width: 64px; text-align: center; padding: 6px; min-height: 40px; }
   .kontrol-qty .tombol { min-height: 40px; width: 40px; padding: 0; font-size: 20px; }
   .ringkas-keranjang { border-top: 1px solid var(--garis); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--kartu); }
-  .baris-diskon { display: grid; grid-template-columns: auto 72px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .baris-diskon { display: grid; grid-template-columns: auto 72px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 8px; }
+  .baris-diskon input { width: 100%; min-width: 0; }
   .baris-diskon span { font-weight: 600; font-size: 14px; }
   .ringkas-keranjang > input { width: 100%; margin-bottom: 8px; }
   .rincian { margin: 4px 0 10px; }
@@ -443,7 +444,7 @@
   }
   @media (hover: hover) { .baris-item:hover { border-color: var(--utama); } }
   .baris-item .gambar-produk, .baris-item .inisial { width: 48px; height: 48px; aspect-ratio: auto; font-size: 17px; }
-  .baris-item .meta { font-size: 12px; color: var(--teks-redup); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .baris-item .meta { font-size: 12px; color: var(--teks-redup); margin-top: 2px; overflow-wrap: anywhere; }
   .baris-item .kanan { text-align: right; font-size: 13px; color: var(--teks-redup); }
   .baris-item .kanan b { display: block; font-size: 15px; color: var(--teks); font-family: var(--font-judul); }
   .lencana { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin: 3px 4px 0 0; }
@@ -630,14 +631,15 @@
   .sapaan p { margin: 2px 0 0; color: var(--teks-redup); }
   .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
   @media (min-width: 900px) { .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; } }
-  .kpi { position: relative; overflow: hidden; background: var(--kartu); border: 1px solid var(--garis); border-radius: 14px; padding: 14px; min-width: 0; }
+  .kpi { position: relative; overflow: hidden; background: var(--kartu); border: 1px solid var(--garis); border-radius: 14px; padding: 14px; min-width: 0; container-type: inline-size; }
   /* Garis kiri hanya bila menandai keadaan nyata (mis. nota batal), bukan hiasan di setiap kartu. */
   .kpi.bahaya::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--bahaya); }
   .kpi-grid.tiga { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @media (min-width: 900px) { .kpi-grid.tiga { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .kpi .label { font-size: 12.5px; color: var(--teks-redup); font-weight: 600; }
-  .kpi .nilai { font-family: var(--font-judul); font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @media (min-width: 900px) { .kpi .nilai { font-size: 26px; } }
+  .kpi .nilai { font-family: var(--font-judul); font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; line-height: 1.2; overflow-wrap: anywhere; }
+  /* Ukuran mengikuti lebar kartu (cqi) agar angka jutaan tetap utuh saat 4 kolom di tablet; tidak pernah dipotong elipsis. */
+  @media (min-width: 900px) { .kpi .nilai { font-size: clamp(17px, 13cqi, 26px); } }
   .kpi .catatan { font-size: 12px; color: var(--teks-redup); margin-top: 2px; }
   .delta { font-weight: 700; }
   .delta.naik { color: var(--utama); }
@@ -996,6 +998,12 @@
   .kartu-ring.dibatalkan dd, .kartu-ring.dibatalkan .atas b { text-decoration: line-through; color: var(--teks-redup); }
   .tabel-data tr.dibatalkan td:not(.status) { text-decoration: line-through; color: var(--teks-redup); }
   .tabel-data td.status, .tabel-data td.aksi { white-space: nowrap; }
+  /* Tablet: tabel lebar dipadatkan agar semua kolom dan tombol muat tanpa digulir. */
+  @media (min-width: 900px) and (max-width: 1099px) {
+    .hanya-desktop .tabel-data { font-size: 13px; }
+    .hanya-desktop .tabel-data th { white-space: normal; padding: 8px 5px; vertical-align: bottom; }
+    .hanya-desktop .tabel-data td { padding: 9px 5px; }
+  }
   .tabel-data td.ket { white-space: normal; min-width: 140px; }
   .lencana.belum { background: var(--peringatan-muda); color: var(--peringatan); }
   .lencana.cocok { background: var(--utama-muda); color: var(--utama-kuat); }

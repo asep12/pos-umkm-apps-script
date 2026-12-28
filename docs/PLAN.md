@@ -254,5 +254,12 @@ Terverifikasi di emulator (`node dev/uji-e2e.js`, total 58 skenario; [F6] shift 
 - **Tes**: unit (`jurnalKeuangan_`, `hitungNeraca_`, konsistensi dengan `hitungLaporanKeuangan_`) + e2e [F18] → **87 skenario** lulus.
 - **Belum dicek**: Google/HP nyata; cetak/PDF dengan jurnal terbuka; performa membaca Detail seluruh riwayat pada toko besar tanpa tanggal mulai pembukuan.
 
+## 5p. Poles tampilan tablet (v1.12.1)
+Audit teks terpotong & luberan di semua layar, lebar 360–1440 px (9 ukuran).
+- Angka kartu ringkasan (KPI) mengikuti lebar kartu (`cqi`) sehingga jutaan tetap utuh saat 4 kolom di 900–1010 px.
+- Kolom diskon di Kasir tidak lagi melebarkan halaman 20 px (900–1280 px); keterangan item di HP turun baris, tidak dipotong.
+- Tabel lebar (Rekap gaji, rincian harian, daftar kas) dipadatkan di 900–1099 px sehingga semua kolom dan tombol muat.
+- **Belum dicek**: Google/tablet nyata.
+
 ## 6. Fase Berikutnya (ringkas)
 - **Fase 4** (opsional): scanner kamera, RawBT, varian/topping, satuan konversi, bill terbuka, offline ringan, arsip tahunan.
